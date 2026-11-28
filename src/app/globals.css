@@ -152,6 +152,20 @@ a {
   }
 }
 
+@keyframes invoice-chart-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.invoice-chart-fill {
+  transform-origin: left center;
+  animation: invoice-chart-grow 700ms var(--ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -3887,6 +3887,410 @@ Verification:
 - Did not run `npm run build`: the pre-existing Next.js development server was
   active on port 3000 and shares `.next`; it was left running.
 
-User approved invoice and billing work on 2026-11-28. Recommended next task:
-replace the staff `/dashboard/invoices` placeholder with a read-only invoice
-list, without adding invoice mutation or payment-management actions.
+User approved invoice and billing work on 2026-11-28. The first invoice slice,
+the read-only staff register, is completed below. Recommended next step: ask
+the user to select the next invoice/billing slice; do not add invoice mutation
+or payment-management actions without approval.
+
+## Read-only staff invoice register (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Objective:
+
+- Replace the staff invoice placeholder with an Admin/Superadmin read-only
+  register. Do not edit or delete invoices, create payment-management actions,
+  or add a separate Billings workflow in this slice.
+
+Implementation:
+
+- Added the `/dashboard/invoices` register for up to 100 recent invoices with
+  search by invoice number, customer, account, or meter.
+- Display invoice snapshots, meter readings and consumption, dates, original
+  total, correction adjustments, allocated payments, outstanding amount, and
+  derived status.
+- Derive the outstanding balance from the immutable invoice total, signed
+  reading-correction adjustments, payment allocations, and allocation
+  reversals. Derive overdue status using the Africa/Nairobi calendar date;
+  retain cancelled status.
+- Kept the page restricted to staff with the existing Admin/Superadmin
+  management gate. No invoice or payment mutation was added.
+
+Files changed:
+
+- `src/app/dashboard/invoices/page.tsx`
+- `src/lib/meter-billings/query.ts`
+- `src/lib/meter-billings/state.ts`
+- `src/lib/meter-billings/state.test.ts`
+
+Verification:
+
+- `npm run test:meter-billings`: passed, 5/5 tests.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on the invoice page, query, state, and state tests: passed.
+- `git diff --check`: passed.
+- Browser-tested `http://localhost:3000/dashboard/invoices` while signed in
+  with a temporary local Admin account. The register rendered the five existing
+  local-development invoices. Searching for an exact invoice number returned
+  one match; a non-matching query showed the empty state; **Clear** restored
+  the full list.
+- Captured and inspected the initial invoice list at `360x800`, `390x844`,
+  `768x1024`, and `1440x900`, plus matching-search and no-results states at
+  `390x844`. The screenshots are attached in the task conversation.
+- Measured document client/scroll widths at the four viewport sizes:
+  `345/345`, `375/375`, `753/753`, and `1425/1425` respectively. No horizontal
+  overflow, clipping, or overlapping controls were observed.
+- Removed the temporary local Admin account, its login-security event and
+  session, and the specifically identified temporary Superadmin session.
+  Follow-up queries confirmed no matching temporary account, session, or
+  security-event rows remain. No email was sent. The existing five invoice
+  records were not modified.
+- Did not run `npm run build`: the existing Next.js development server is
+  active and shares `.next`; it was left running.
+
+Open scope:
+
+- No invoice mutation, payment entry, customer invoice view, or separate
+  Billings workflow was implemented. The next billing slice requires a
+  separate user decision; keep this register read-only.
+
+## Invoice register PDF export and summary charts (implementation in progress)
+
+Current approved stage: Stage 4 - Frontend. This task extends only the
+read-only staff invoice register; no database schema or migration changes were
+made.
+
+Confirmed summary semantics:
+
+- Summary cards cover all non-cancelled invoices, independent of the current
+  search.
+- Total shows invoice count and adjusted invoice value.
+- Paid shows fully paid invoice count and net allocated payment amount,
+  including partial payments.
+- Overdue shows overdue invoice count and its outstanding balance.
+- Remaining shows every invoice with an outstanding balance, including
+  overdue invoices.
+
+Implementation:
+
+- Added one PDF download for the current invoice list/search results, capped at
+  100 rows. The route requires Admin/Superadmin management authorization and
+  returns a no-store PDF attachment; it does not modify billing records.
+- Added four animated summary cards with count/amount details and reduced-motion
+  behavior.
+- Made the export route explicitly wait for a request using Next.js
+  `connection()` before its error handler. The app enables Cache Components;
+  without that request-time boundary, the prerender bailout was caught and
+  logged as an export failure during the earlier successful build.
+- Documented the export contract and added tests for summary arithmetic and
+  generated PDF output.
+
+Files changed:
+
+- `src/app/dashboard/invoices/page.tsx`
+- `src/app/api/invoices/export/route.ts`
+- `src/components/meter-billings/invoice-register-charts.tsx`
+- `src/app/globals.css`
+- `src/lib/meter-billings/query.ts`
+- `src/lib/meter-billings/state.ts`
+- `src/lib/meter-billings/state.test.ts`
+- `src/lib/meter-billings/pdf.ts`
+- `src/lib/meter-billings/pdf.test.ts`
+- `docs/api/invoices.md`
+- `package.json`, `package-lock.json`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:meter-billings`: passed, 8/8 tests.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on the changed invoice, export, chart, query, state, and PDF
+  files: passed.
+- `git diff --check`: passed; Git reported the existing LF-to-CRLF warning for
+  `src/app/globals.css`.
+- `GET http://localhost:3000/api/invoices/export` without a session returned
+  `401 application/json`, as required.
+- Captured and inspected the invoice list at 360x800, 390x844, 768x1024, and
+  1440x900. At 390, 768, and 1440 widths, the measured document widths were
+  375, 753, and 1425 pixels respectively, all below their viewport widths.
+  Screenshots are attached in the task conversation.
+- Authenticated search-match, no-results, Clear, and PDF-download interactions
+  remain unverified: the temporary browser session redirected to `/sign-in`
+  when search was submitted. Do not mark the UI task complete until these
+  interactions are exercised with an approved local Admin session.
+- An earlier `npm run build` exited successfully but emitted two
+  `[invoice-export] Internal operation failed (Error)` messages. The route was
+  then updated to use the documented request-time boundary; the build has not
+  been rerun because the existing Next.js dev server shares `.next` and was
+  left running.
+- Removed the exact temporary Admin account used for the screenshots from the
+  loopback `ololua` development database, along with its session, role, and
+  matching security events. Follow-up queries confirmed zero matching user,
+  session, role, or security-event rows. No email was sent, and no production
+  database was accessed.
+- Changes remain uncommitted.
+
+Blockers and recommended next step:
+
+- Use a fresh approved local Admin session to verify matching search,
+  no-results, Clear, and an actual PDF download, then capture those states.
+- After the existing dev server is safely stopped or the build output is
+  isolated, rerun `npm run build` and confirm the prerender error messages are
+  gone. Keep this UI task incomplete until the interactive verification passes.
+
+## Dashboard data-table readability polish (in progress)
+
+Current approved stage: Stage 4 - Frontend. This is a visual-only pass over
+the five existing dashboard tables; no sorting, row selection, bulk actions,
+or data mutations were added.
+
+Implementation:
+
+- Added reusable data-table design rules to `AGENTS.md`.
+- Applied tinted headers, lighter separators, more row spacing, emphasized
+  record identifiers, status chips, responsive search/filter layout, and
+  subtle row hover styling across Customers, Trashed customers, User accounts,
+  Meters, and Invoices.
+- Restyled the existing user-type filters as minimalist tabs.
+- Preserved read-only behavior. Selection, bulk actions, and selected-invoice
+  PDF export remain deferred pending separate approval.
+
+Files changed for this pass:
+
+- `AGENTS.md`
+- `PROJECT_PROGRESS.md`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/accounts/customers/trashed/page.tsx`
+- `src/app/dashboard/accounts/users/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/components/meters/meter-directory-filter.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on all changed table pages and the meter filter: passed.
+- `git diff --check`: passed; Git reported the existing LF-to-CRLF warning for
+  `src/app/globals.css`.
+- Screenshots were captured and inspected at `http://10.0.62.42:3000/dashboard/meters`
+  and `http://10.0.62.42:3000/dashboard/invoices` at 360x800, 390x844,
+  768x1024, and 1440x900. Screenshots are attached in the task conversation.
+  At mobile widths the meter table shows its horizontally scrollable region;
+  at 768 and 1440 the full table is visible. The invoice summary cards
+  transition from a single-column mobile layout to wider multi-column layouts.
+- At `/dashboard/accounts/users`, the existing filter destinations returned
+  7 rows for All, 4 for Staff, and 3 for Customers. The links' client-side
+  navigation emitted aborted RSC requests during this development session;
+  direct navigation to each existing route confirmed the corresponding rows.
+- Meter search for `MTR_001` returned one result. Selecting Defective while
+  that search remained active produced the expected empty result. Assignment
+  filter results were not verified.
+- At `/dashboard/invoices`, searching `NO-MATCH-VERIFY` produced the explicit
+  empty state and zero rows while the summary remained at five invoices.
+  The Clear link was present, but its client-side navigation emitted an
+  aborted RSC request and left the query in the URL. Direct navigation to the
+  base register restored all five rows. Do not treat the Clear click as
+  verified.
+- A request to `/api/invoices/export` returned `401 UNAUTHENTICATED`; the
+  authenticated browser session had expired by the time the export check ran,
+  so an actual PDF download was not verified. Do not infer an export defect
+  from this expired-session result.
+- The trashed-customer page currently has no rows in the local database, so
+  only its empty state could be inspected; no sample data was created.
+- The local Next.js development server shares `.next`; no production build was
+  run. Changes remain uncommitted.
+
+Blockers and recommended next step:
+
+- Reauthenticate with an approved local Admin/Superadmin session and verify
+  the invoice PDF download, Clear behavior, and meter assignment filters.
+- After the dev server is safely stopped or build output is isolated, rerun
+  `npm run build` and inspect the invoice export route build output. Keep this
+  task in progress until those remaining checks pass.
+
+## Dashboard table overview/details redesign (implementation in progress)
+
+Current approved stage: Stage 4 - Frontend. The approved scope is the five
+existing tables: Customers, Trashed customers, User accounts, Meters, and
+Invoices. Keep the tables read-only.
+
+Confirmed design:
+
+- Keep each overview concise and move secondary or technical fields into the
+  existing detail page, or a read-only dialog where no detail page exists.
+- Place applicable filters in table headers. Preserve search and other active
+  filters when one filter changes. Keep filters usable at mobile widths and in
+  empty-result states.
+- Keep the invoice PDF export filtered the same way as the visible invoice
+  list, with the existing 100-result cap.
+- Do not add fake local or production records to exercise a details dialog.
+
+Implementation so far:
+
+- Added reusable URL-preserving table filter links, header filter menus, and
+  accessible row-details dialogs/details links.
+- Curated the Customers, User accounts, Meters, and Invoices overview columns;
+  the existing detail pages remain the details destination where available.
+- Added read-only details dialogs for invoices, trashed customers, and customer
+  portal accounts without a linked customer record.
+- Added customer, user-account, meter-status, meter-assignment, and invoice
+  status filters, including compact controls where responsive layouts hide a
+  filterable column or where an empty list has no table header.
+- Extended invoice PDF export to accept and validate the selected status filter;
+  updated `docs/api/invoices.md` to document it.
+- Extended the reusable table-design rules in `AGENTS.md`.
+- Reduced mobile table widths and adjusted spacing after screenshot inspection
+  found that action controls could be clipped at 360px. At 360px, the customer
+  table wrapper now measures 262px wide with a 262px scroll width.
+
+Files changed for this redesign:
+
+- `AGENTS.md`
+- `PROJECT_PROGRESS.md`
+- `docs/api/invoices.md`
+- `src/app/api/invoices/export/route.ts`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/accounts/customers/trashed/page.tsx`
+- `src/app/dashboard/accounts/users/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/components/meters/meter-directory-filter.tsx`
+- `src/components/tables/table-header-filter.tsx`
+- `src/components/tables/table-row-details-dialog.tsx`
+- `src/components/tables/table-row-details-link.tsx`
+- `src/lib/table-filter-url.ts`
+- `src/lib/table-filter-url.test.ts`
+- `src/lib/meter-billings/query.ts`
+- `src/lib/meter-billings/state.ts`
+- `src/lib/meter-billings/state.test.ts`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on changed table, filter, and invoice files: passed.
+- `npm run test:meter-billings`: passed, 9 tests.
+- `npx tsx --test src/lib/table-filter-url.test.ts`: passed, 2 tests.
+- `git diff --check`: passed; Git reports the existing LF-to-CRLF warning for
+  `src/app/globals.css`.
+- Invoice status filtering is unit-tested. The browser displayed the invoice
+  filter menu and row-details dialog at mobile width; the dialog opened and
+  closed and showed all invoice details.
+- Captured and inspected screenshots at
+  `http://10.0.62.42:3000/dashboard/accounts/customers` at 360x800, 390x844,
+  768x1024, and 1440x900. The customer table's document width remained within
+  the viewport; at 360px the table wrapper had no internal horizontal scroll.
+- Captured and inspected invoice screenshots at
+  `http://10.0.62.42:3000/dashboard/invoices` at 360x800, 390x844, 768x1024,
+  and 1440x900. Also captured the open status filter and open invoice-details
+  dialog. The document width stayed below viewport width at all four sizes.
+- The authenticated browser session repeatedly redirected to sign-in during
+  route/filter navigation. Selecting an invoice status through the menu did
+  not produce a verified filtered result. The PDF download attempt did not
+  produce a download, and a same-origin request to `/api/invoices/export`
+  returned HTTP 401 JSON; this is an authentication blocker, not evidence that
+  the PDF content failed.
+- Screenshots and interaction checks for User accounts, Meters, and Trashed
+  customers remain outstanding. The local trashed-customer list is empty; no
+  fixture was created, so its detail dialog could not be exercised.
+- `npm run build` was not run because the active Next.js development server
+  shares `.next`; do not run a conflicting build while that server is active.
+- No migration or database operation was performed. Changes remain
+  uncommitted.
+
+Blockers and recommended next step:
+
+- Re-establish a stable approved local Admin/Superadmin browser session, then
+  capture the required responsive screenshots and verify filter navigation,
+  details actions, invoice search/Clear, and PDF download on all affected
+  pages. Do not mark this UI redesign complete until those checks pass.
+- After the development server is safely stopped or the build output is
+  isolated, run `npm run build` and record its actual result.
+
+## Latest dashboard table and meter-control refinement (in progress)
+
+Current approved stage: Stage 4 - Frontend. The requested code changes are
+implemented, but this UI task remains incomplete until the required responsive
+screenshots and remaining authenticated interactions are verified.
+
+Implemented:
+
+- Removed redundant introductory copy from Customers, Trashed customers,
+  Manage users, Meters, and Invoices.
+- Kept each table header and its controls rendered when the result set is
+  empty; only the table body is omitted, with the empty-state message outside
+  the table.
+- Added URL-preserving sort links and server-side ordering for data columns,
+  and retained filters in the corresponding headers. Columns hidden on narrow
+  screens keep their filters in compact controls.
+- Used a fixed mobile table layout for Customers, Manage users, and Meters;
+  status headers retain their filter control while the redundant sort control
+  is hidden on narrow screens. This prevents the Customers action column from
+  being clipped by a narrow horizontal scroller.
+- Made header filter menus close when clicking outside or pressing Escape.
+- Added responsive invoice sorting and passed the selected sort and direction
+  through to the PDF export. Sorting applies within the existing 100 most
+  recent results; the export API contract documents this cap.
+- Replaced the mobile invoice summary cards with a donut whose percentages
+  represent mutually exclusive invoice-count categories (paid, current due,
+  overdue), with total invoiced in the center and three compact financial
+  figures below. Desktop summary cards remain.
+- Moved meter-location editing to an icon beside the location and replaced the
+  meter-removal text button with an icon beside the meter identifier. The
+  existing edit/save flow, removal reason, confirmation, and API behavior are
+  preserved.
+- Added the corresponding table and meter-control guidance to `AGENTS.md`.
+
+Files changed for this refinement:
+
+- `AGENTS.md`
+- `PROJECT_PROGRESS.md`
+- `docs/api/invoices.md`
+- `src/app/api/invoices/export/route.ts`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/accounts/customers/trashed/page.tsx`
+- `src/app/dashboard/accounts/users/page.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/components/meter-billings/invoice-register-charts.tsx`
+- `src/components/meters/meter-directory-filter.tsx`
+- `src/components/meters/service-account-meter-control.tsx`
+- `src/components/tables/table-header-filter.tsx`
+- `src/components/tables/table-header-sort.tsx`
+- `src/lib/meter-billings/query.ts`
+- `src/lib/meter-billings/state.ts`
+- `src/lib/meter-billings/state.test.ts`
+- `src/lib/table-filter-url.ts`
+- `src/lib/table-filter-url.test.ts`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npm run test:meter-billings`: passed, 10 tests.
+- `npx tsx --test "lib\table-filter-url.test.ts"`: passed, 4 tests.
+- `npx eslint "app\dashboard\accounts\customers\page.tsx" "app\dashboard\accounts\customers\trashed\page.tsx" "app\dashboard\accounts\users\page.tsx" "app\dashboard\meters\page.tsx" "app\dashboard\invoices\page.tsx" "app\api\invoices\export\route.ts" "components\meters\meter-directory-filter.tsx" "components\meters\service-account-meter-control.tsx" "components\tables\table-header-filter.tsx" "components\tables\table-header-sort.tsx" "components\meter-billings\invoice-register-charts.tsx" "lib\meter-billings\query.ts" "lib\meter-billings\state.ts"`: passed from `src/`.
+- `git diff --check`: passed. Git emitted its existing LF-to-CRLF warning for
+  `src/app/globals.css`.
+- At `http://10.0.62.42:3000/dashboard/invoices`, captured and inspected a
+  360x800 screenshot showing the mobile donut and financial figures. Opened the
+  status filter and verified that clicking the page heading outside it closed
+  the popup.
+- At `http://10.0.62.42:3000/dashboard/accounts/customers`, captured and
+  inspected screenshots at 360x800, 390x844, 768x1024, and 1440x900. The
+  document had no horizontal overflow at any size; at 360px and 390px, the
+  table and wrapper widths matched and all row action icons were visible.
+- The customer sort-navigation attempt redirected to sign-in when the local
+  browser session expired, so the resulting sort order was not verified.
+- Screenshots/interactions for Trashed customers, Manage users, Meters, and
+  meter-assignment edit/removal remain unverified. No meter was removed or
+  data changed.
+- `npm run build` was not run because the active Next.js dev server shares
+  `.next`. No database operation was performed. Changes remain uncommitted.
+
+Blocker and recommended next step:
+
+- Restore the local Admin/Superadmin browser session, then capture the
+  required 360px, 390px, tablet, and 1440px screenshots for Trashed customers,
+  Manage users, Meters, and affected meter-assignment details. Verify sorting,
+  filter outside-click/Escape dismissal, empty table headers, and the meter
+  edit/removal forms (cancel without submitting a removal). Then record those
+  results before marking the UI task complete.

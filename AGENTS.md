@@ -118,6 +118,27 @@ Frontend and PWA work must wait until their approved stages.
 - PWA behavior must not make payment operations work offline.
 - Reading synchronization is a later-stage concern with explicit conflict and retry behavior.
 
+### Data table design rules
+
+- Use subtle, low-contrast tabs for existing navigation or mutually exclusive filters; do not turn multi-dimensional filters into tabs if that harms usability.
+- Give table headers a restrained tint, use light row separators, and provide enough vertical row padding for scanning.
+- Emphasize the primary record name or identifier. Render status values as consistent, color-coded chips.
+- Right-align numeric measures such as money, counts, and consumption; keep record identifiers left-aligned.
+- Format dates with abbreviated month names and the project's established time zone.
+- Keep search fields clearly outlined, comfortably wide, and responsive at mobile sizes.
+- Add sort icons only when the column is actually sortable. Sorting must be keyboard accessible and expose its state with `aria-sort` on the column header.
+- Use icon-only row actions only when the icon is clear and the control has an accessible name. Pair bulk-action labels with icons, and show a subtle selected-row tint only when selection is supported.
+- Keep read-only tables free of selection and bulk controls unless a specific safe action is approved. Do not add bulk deletion, account-status changes, role changes, meter changes, or financial actions without their own approved behavior, authorization, and API contract.
+- Keep overview tables concise: show the primary identifier, the most useful summary fields, and a clear status. Move technical or secondary fields into an existing record page or an accessible row-details dialog instead of forcing users to scan a wide table.
+- Provide a clearly named details action for each overview row. Reuse an existing detail page when one exists; use a read-only dialog when no detail page exists. Do not omit information that users still need to access.
+- Put relevant filters in the corresponding table header, including status filters. If responsive layouts hide a filtered column, keep that filter available through an accessible compact control at that viewport.
+- Keep table headers visible when there are no matching rows; omit only the body and place the empty-state message outside the table.
+- Dismiss open header-filter popups when the user clicks outside or presses Escape.
+- Keep filter and sort links scoped to the current table and preserve the search term and other active filters when one option changes.
+- On small invoice-register layouts, use a status-share donut with percentages in non-empty segments, total invoiced in the center, and three compact financial summaries below it.
+- Put meter-location editing beside the displayed location and meter-assignment removal beside the meter identifier. Icon-only controls need accessible names, and removal must retain its reason and confirmation steps.
+- Preserve visible focus, adequate contrast, and responsive behavior when applying these styles.
+
 ## Security
 
 - Never expose secrets, password hashes, reset tokens, session token hashes, or encrypted payloads.

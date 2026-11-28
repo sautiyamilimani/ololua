@@ -21,7 +21,7 @@
         "test:meter-assignments": "tsx --test src/lib/meter-assignments/input.test.ts src/lib/meter-assignments/state.test.ts",
         "test:meter-assignments:db": "tsx --test --test-concurrency=1 src/lib/meter-assignments/management.integration.test.ts",
         "test:meter-readings": "tsx --test src/lib/meter-readings/input.test.ts src/lib/meter-readings/state.test.ts",
-        "test:meter-billings": "tsx --test src/lib/meter-billings/state.test.ts",
+        "test:meter-billings": "tsx --test src/lib/meter-billings/state.test.ts src/lib/meter-billings/pdf.test.ts",
         "test:meter-readings:db": "tsx --test --test-concurrency=1 src/lib/meter-readings/management.integration.test.ts src/lib/meter-readings/query.integration.test.ts",
         "test:tariffs": "tsx --test src/lib/service-tariffs/state.test.ts",
         "test:payments": "tsx --test src/lib/payments/input.test.ts src/lib/payments/state.test.ts",
@@ -43,6 +43,7 @@
         "drizzle-orm": "^0.45.4",
         "next": "16.4.6",
         "nodemailer": "^10.6.1",
+        "pdfkit": "^0.21.0",
         "pg": "^8.23.1",
         "react": "19.3.0",
         "react-dom": "19.3.0"
@@ -50,6 +51,7 @@
     "devDependencies": {
         "@tailwindcss/turbopack": "4.3.3",
         "@types/node": "^20",
+        "@types/pdfkit": "^0.17.7",
         "@types/pg": "^8.23.1",
         "@types/react": "^19",
         "@types/react-dom": "^19",

@@ -208,120 +208,154 @@ export function ServiceAccountMeterControl({
               key={`active-assignment-${assignment.id}`}
             >
               <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <Link
-                  className="min-w-0 break-all font-mono text-sm font-semibold text-teal-900 underline-offset-4 hover:underline"
-                  href={`/dashboard/meters/${assignment.meterId}`}
-                >
-                  {assignment.serialNumber}
-                </Link>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Link
+                    className="min-w-0 break-all font-mono text-sm font-semibold text-teal-900 underline-offset-4 hover:underline"
+                    href={`/dashboard/meters/${assignment.meterId}`}
+                  >
+                    {assignment.serialNumber}
+                  </Link>
+                  {canManage &&
+                    editingLocationId !== assignment.id &&
+                    removingAssignmentId !== assignment.id && (
+                      <button
+                        aria-label={`Remove meter ${assignment.serialNumber} from account ${accountNumber}`}
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                        onClick={() => {
+                          setRemovalReason("");
+                          setRemovingAssignmentId(assignment.id);
+                        }}
+                        title="Remove meter"
+                        type="button"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          className="size-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.8"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" />
+                        </svg>
+                      </button>
+                    )}
+                </div>
                 <span className="shrink-0 text-xs text-slate-500">
                   Assigned {assignment.assignedAt}
                 </span>
               </div>
-              <p className="mt-2 break-words text-sm text-slate-600">
-                Location: {assignment.locationDescription ?? "Not specified"}
-              </p>
-              {canManage && (
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  {editingLocationId === assignment.id ? (
-                    <div className="w-full">
-                      <label
-                        className="mb-1.5 block text-xs font-medium text-slate-600"
-                        htmlFor={`meterLocation-${assignment.id}`}
-                      >
-                        Meter location
-                      </label>
-                      <input
-                        className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                        id={`meterLocation-${assignment.id}`}
-                        maxLength={500}
-                        onChange={(event) =>
-                          setEditLocationDescription(event.target.value)
-                        }
-                        value={editLocationDescription}
-                      />
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          className="min-h-10 rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
-                          disabled={submitting}
-                          onClick={() => void saveLocation(assignment)}
-                          type="button"
-                        >
-                          {submitting ? "Saving..." : "Save location"}
-                        </button>
-                        <button
-                          className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
-                          onClick={() => {
-                            setEditingLocationId(null);
-                            setEditLocationDescription("");
-                          }}
-                          type="button"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
+              <div className="mt-2 flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
+                <span className="min-w-0 break-words">
+                  Location: {assignment.locationDescription ?? "Not specified"}
+                </span>
+                {canManage &&
+                  editingLocationId !== assignment.id &&
+                  removingAssignmentId !== assignment.id && (
                     <button
-                      className="min-h-11 w-full rounded-lg border border-teal-800 px-3 py-2 text-sm font-semibold text-teal-900 sm:w-auto"
+                      aria-label={`Edit location for meter ${assignment.serialNumber}`}
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                       onClick={() => {
                         setEditingLocationId(assignment.id);
                         setEditLocationDescription(
                           assignment.locationDescription ?? "",
                         );
                       }}
+                      title="Edit location"
                       type="button"
                     >
-                      Edit location
-                    </button>
-                  )}
-                  {removingAssignmentId === assignment.id ? (
-                    <div className="mt-3">
-                      <label
-                        className="mb-1.5 block text-xs font-medium text-slate-600"
-                        htmlFor={`meterRemovalReason-${assignment.id}`}
+                      <svg
+                        aria-hidden="true"
+                        className="size-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.8"
+                        viewBox="0 0 24 24"
                       >
-                        Removal reason
-                      </label>
-                      <input
-                        className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                        id={`meterRemovalReason-${assignment.id}`}
-                        maxLength={500}
-                        onChange={(event) => setRemovalReason(event.target.value)}
-                        placeholder="Example: Meter replaced"
-                        value={removalReason}
-                      />
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          className="min-h-10 rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-60"
-                          disabled={submitting}
-                          onClick={() => void remove(assignment)}
-                          type="button"
-                        >
-                          {submitting ? "Removing..." : "Confirm removal"}
-                        </button>
-                        <button
-                          className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
-                          onClick={() => {
-                            setRemovingAssignmentId(null);
-                            setRemovalReason("");
-                          }}
-                          type="button"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      className="mt-3 min-h-11 w-full rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-60 sm:ml-3 sm:mt-0 sm:w-auto"
-                      disabled={submitting}
-                      onClick={() => setRemovingAssignmentId(assignment.id)}
-                      type="button"
-                    >
-                      Remove meter
+                        <path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" />
+                      </svg>
                     </button>
                   )}
+              </div>
+              {canManage && editingLocationId === assignment.id && (
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <label
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                    htmlFor={`meterLocation-${assignment.id}`}
+                  >
+                    Meter location
+                  </label>
+                  <input
+                    className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    id={`meterLocation-${assignment.id}`}
+                    maxLength={500}
+                    onChange={(event) =>
+                      setEditLocationDescription(event.target.value)
+                    }
+                    value={editLocationDescription}
+                  />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      className="min-h-10 rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                      disabled={submitting}
+                      onClick={() => void saveLocation(assignment)}
+                      type="button"
+                    >
+                      {submitting ? "Saving..." : "Save location"}
+                    </button>
+                    <button
+                      className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+                      onClick={() => {
+                        setEditingLocationId(null);
+                        setEditLocationDescription("");
+                      }}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+              {canManage && removingAssignmentId === assignment.id && (
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <label
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                    htmlFor={`meterRemovalReason-${assignment.id}`}
+                  >
+                    Removal reason
+                  </label>
+                  <input
+                    className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    id={`meterRemovalReason-${assignment.id}`}
+                    maxLength={500}
+                    onChange={(event) => setRemovalReason(event.target.value)}
+                    placeholder="Example: Meter replaced"
+                    value={removalReason}
+                  />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      className="min-h-10 rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-60"
+                      disabled={submitting}
+                      onClick={() => void remove(assignment)}
+                      type="button"
+                    >
+                      {submitting ? "Removing..." : "Confirm removal"}
+                    </button>
+                    <button
+                      className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+                      onClick={() => {
+                        setRemovingAssignmentId(null);
+                        setRemovalReason("");
+                      }}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               )}
             </li>
