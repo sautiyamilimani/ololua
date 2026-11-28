@@ -30,6 +30,7 @@ export * from "./customer-meter-billings";
 export * from "./customer-meter-payments";
 export * from "./customer-meter-payment-allocations";
 export * from "./customer-account-credit";
+export * from "./customer-notifications";
 export * from "./customer-account-credit-transfers";
 export * from "./payment-reversals";
 export * from "./payment-allocation-reversals";

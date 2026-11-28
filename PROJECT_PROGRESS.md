@@ -3667,3 +3667,226 @@ Recommended next step:
 
 - Continue with the next separately approved Stage 4 frontend task. Do not
   begin PWA work or retry blocked migration 0029 without the user's approval.
+
+## Meter readings capture & automatic invoicing (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Objective:
+
+- Complete the staff meter-reading capture workflow (`GET /api/meter-readings`,
+  `POST /api/meter-readings`, `/dashboard/meter-readings`) with atomic
+  consumption validation, automatic `OLO-INV-*` invoice generation, unusual
+  zero-consumption flagging, backdated reading approval reason support, and
+  dashboard navigation links.
+
+Implementation:
+
+- Added `READINGS_SUBMIT_PERMISSION` (`readings.submit`), meter-reading conflict
+  and billing-configuration error codes in `src/lib/auth/response.ts`, and
+  shared `getDashboardShellNavigation` helper in
+  `src/lib/auth/dashboard-navigation.ts`.
+- Implemented `GET` and `POST` Route Handlers in
+  `src/app/api/meter-readings/route.ts` and documented the contract in
+  `docs/api/meter-readings.md`.
+- Implemented `listMeterReadings` and `listSubmittableAssignments` query helpers
+  in `src/lib/meter-readings/query.ts` with integration tests in
+  `src/lib/meter-readings/query.integration.test.ts` (added to
+  `test:meter-readings:db` in `package.json`).
+- Implemented `/dashboard/meter-readings` (`src/app/dashboard/meter-readings/page.tsx`),
+  `MeterReadingSubmitForm` (`src/components/meters/meter-reading-submit-form.tsx`),
+  and `MeterReadingsFilter` (`src/components/meters/meter-readings-filter.tsx`),
+  plus the "Meter readings" drawer link (`DashboardShell`) and "Submit reading"
+  shortcut on active assignments in `/dashboard/meters/[meterId]`.
+- Refactored `/dashboard/meter-readings` into a compact readings-first list
+  with a header **Add new** button so users see accepted readings immediately
+  without scrolling past a form.
+- Converted reading cards into collapsed-by-default expandable `<details>`
+  rows: the summary shows only essential values (customer name, meter serial,
+  current reading, consumption delta, date, invoice number, and amount), while
+  expanding reveals full previous→current readings, account/location, invoice
+  status/rate/due date, submitter, notes, and meter/customer links.
+- Moved `MeterReadingSubmitForm` into a responsive native `<dialog>`
+  (bottom sheet on mobile, centered modal on tablet/desktop) with sequential
+  **1. Customer → 2. Meter → 3. Current reading & live verification** steps,
+  auto-selecting single-meter customers and auto-opening when navigated via
+  `?assignmentId=<uuid>`.
+- Fixed assignment-selection fallback when the assignment list refreshes,
+  switched `getDefaultNairobiLocalDateTime()` to `hourCycle: "h23"`, used the
+  `READINGS_SUBMIT_PERMISSION` constant in the API route, replaced misleading
+  consumption previews on backdated timestamps with a backdated calculation
+  notice, aligned `docs/api/meter-readings.md` error documentation, and
+  replaced render-time `crypto.randomUUID()` calls in `MeterReadingSubmitForm`
+  with a lazy `createIdempotencyKey()` helper that falls back to
+  `crypto.getRandomValues()` on non-HTTPS origins.
+- Confirmed local database migration journal includes all 31 migrations
+  (`0000`–`0030`, including `0029_one_domestic_account_per_customer` and
+  `0030_legal_invaders`).
+
+Screenshot and browser verification:
+
+- Authenticated URL:
+  `http://localhost:3000/dashboard/meter-readings` (and
+  `?assignmentId=<uuid>` auto-open check), tested against an isolated temporary
+  customer/meter/assignment fixture on the local development database with
+  `window.crypto.randomUUID` explicitly disabled to simulate a non-HTTPS LAN
+  origin, and cleaned up afterward.
+- Viewports captured and inspected: `360x800`, `390x844`, `768x1024`, and
+  `1440x900` (`scratch/screenshots/list-initial-360.png`,
+  `list-initial-1440.png`, `modal-open-360.png`, `modal-open-390.png`,
+  `modal-open-768.png`, `modal-open-1440.png`, `modal-error-390.png`,
+  `modal-verified-390.png`, `list-after-submit-360.png`,
+  `list-after-submit-390.png`, `list-after-submit-768.png`,
+  `list-after-submit-1440.png`, `list-expanded-360.png`,
+  `list-expanded-1440.png`).
+- Measured document `clientWidth`/`scrollWidth`: `360/360`, `390/390`, `768/768`,
+  and `1440/1440` (zero horizontal overflow at every viewport); zero browser
+  console or runtime errors recorded.
+- Exercised states: list-first initial load with modal closed and reading cards
+  collapsed by default, opening the modal via **Add new**, choosing customer and
+  auto-selecting its active meter, below-baseline client validation error
+  (`Current reading cannot be lower than the 10.000 m³ baseline.`), live
+  verified consumption banner (`Verified consumption: 5.500 m³ (10.000 → 15.500 m³)`),
+  real reading submission closing the modal and showing the screen-level success
+  toast plus collapsed reading card, expanding a reading card to reveal full
+  details (`list-expanded-360.png`, `list-expanded-1440.png`), and
+  `?assignmentId=<uuid>` auto-open pre-selection.
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npm run lint`: passed.
+- `npm run test:meter-readings`: passed (4/4 tests).
+- `npm run test:meter-readings:db`: passed (2/2 integration tests).
+- `npm run build`: passed (47 routes compiled and generated).
+
+Recommended next step:
+
+- Review and commit the completed meter-readings and migration (`0029`–`0030`)
+  changes, then proceed with the next separately approved Stage 4 frontend task
+  (such as invoices/billings or payment capture).
+
+## Monthly meter-reading controls and administrator corrections (complete)
+
+This update supersedes the earlier meter-reading entry where ordinary submissions could carry a timestamp or backdate-approval fields.
+
+Confirmed behavior:
+
+- A meter assignment may have at most one accepted reading in each Africa/Nairobi calendar month.
+- Ordinary staff submissions cannot choose or backdate the reading timestamp; the server records it.
+- Only an administrator may correct an accepted reading, including a reading from an earlier month.
+- A correction must remain between the preceding and following readings. It recalculates the corrected and following invoice effects without changing original invoice snapshots. Signed account-credit entries carry the resulting difference.
+- Customers receive a persistent portal notice. A verified email is queued through the existing outbox; this does not mean email delivery is enabled or successful.
+
+Implementation:
+
+- Added the generated Nairobi-local `reading_month` column and unique assignment/month index. Added customer-notice storage and meter-reading/invoice references for signed adjustment ledger entries.
+- Removed client-provided reading timestamps and backdating fields from the submission contract and UI. Current-month eligibility is checked by the API/business logic and reflected in the assignment list.
+- Added the administrator-only correction endpoint, transactional recalculation, audit details, idempotency, portal notice, and verified-email queueing.
+- Added correction controls and confirmation/error/success states, and display of correction notices in the customer portal.
+- Reviewed and applied migration `0031_regular_tomas.sql` to the loopback `ololua` development database only. No production database was accessed.
+
+Files changed:
+
+- `olulua-erd`, `docs/api/meter-readings.md`, `PROJECT_PROGRESS.md`
+- `drizzle/0031_regular_tomas.sql`, `drizzle/meta/0031_snapshot.json`, and migration journal metadata
+- Meter-reading, customer-notification, and credit-entry schemas under `src/lib/db/schema/`
+- Meter-reading routes, input/state/query/correction/management logic, and focused tests under `src/app/api/meter-readings/` and `src/lib/meter-readings/`
+- `src/lib/payments/account-balance.ts` and related payment-state helpers
+- `src/app/dashboard/meter-readings/page.tsx`, `src/app/dashboard/page.tsx`, and meter-reading form components under `src/components/meters/`
+- `package.json` for the database integration-test selector
+
+Verification:
+
+- `npm run test:meter-readings`: passed, 5/5 tests.
+- `npm run test:meter-readings:db`: passed, 3/3 loopback database tests, including monthly uniqueness and administrator correction effects.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint for the meter-reading API, pages, components, and logic: passed.
+- `npm run build`: passed; Next.js compiled the application and generated all 47 static pages.
+- Browser-tested `http://localhost:3000/dashboard/meter-readings`: an invalid negative correction returned HTTP 400 and showed the validation message; correction confirmation worked; correcting `12.500` to `13.500` returned HTTP 200, preserved the original KES 625.00 invoice snapshot, recorded a KES 50.00 increase owed, and showed the resulting KES 675.00 balance.
+- Browser-tested ordinary submission for the second fixture meter: HTTP 201 accepted `7.250` with a server timestamp and generated invoice `OLO-INV-000053` for KES 362.50. The fixture was temporary and has been removed.
+- Signed in as the fixture customer and verified the correction notice on `/dashboard`. A verified-email outbox row was queued, then removed with the fixture; no email was sent.
+- Captured and inspected the meter-reading list and customer portal notice at 360x800, 390x844, 768x1024, and 1440x900. Correction form, confirmation, and validation-error states were captured at 390x844; earlier captures also covered the form at the other required widths. Screenshots are attached in the task conversation.
+- Measured customer-portal document widths at 360, 390, 768, and 1440 pixels; client and scroll widths matched at every size. The meter-reading UI was also checked at all four widths with no horizontal overflow.
+- The initial invalid-input HTTP 500 was caused by a stale server-side export in the running Turbopack development process. After the approved clean restart, the same request returned the expected HTTP 400. The local development server was restored and `/api/health` returned HTTP 200.
+- Removed the temporary UI fixture script and transactionally cleaned its local customer, accounts, meters, readings, invoices, notification, adjustment, audit, security, session, and queued-email rows. No fixture rows remain.
+
+Recommended next step: review and commit this completed reading-rules change and migration; wait for separate approval before starting another Stage 4 feature or any PWA work.
+
+## Reading permissions and customer self-service (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Objective:
+
+- Allow all four staff roles to create and read meter readings, restrict
+  corrections to Admin and Superadmin, and give customers read-only access to
+  their own water-service information. No invoice-management workflow was
+  started.
+
+Confirmed permissions and scope:
+
+- Meter Reader, Billing Officer, Admin, and Superadmin have
+  `readings.submit`; Admin and Superadmin additionally have
+  `readings.correct`.
+- Accepted readings cannot be deleted. Correction authorization is enforced
+  by the service and exposed in the UI through the explicit permission.
+- A customer can view their own profile, service accounts, meters, readings,
+  invoices, payments, and balances. Customer records are resolved only through
+  that user's active `customer_user_access` link; the view is read-only.
+
+Implementation:
+
+- Added the correction permission and idempotent role grants, updated reading
+  submission/correction authorization and the correction control, and clarified
+  API/UI/email wording.
+- Added the customer water-services page data and customer dashboard/navigation
+  entry points, scoped to active customer-user links.
+- Reviewed and applied `drizzle/0032_reading_permissions.sql` to the loopback
+  `ololua` development database. No production database was accessed.
+
+Files changed:
+
+- `src/lib/auth/permissions.ts`, `src/lib/auth/dashboard-navigation.ts`,
+  `src/lib/db/seed.ts`
+- `src/lib/meter-readings/management.ts`,
+  `src/lib/meter-readings/correction.ts`,
+  `src/lib/meter-readings/management.integration.test.ts`
+- `src/app/api/meter-readings/[readingId]/correction/route.ts`,
+  `src/app/dashboard/meter-readings/page.tsx`,
+  `src/app/dashboard/my-customer-account/page.tsx`,
+  `src/app/dashboard/page.tsx`
+- Reading form components under `src/components/meters/`, and
+  `src/lib/email/outbox.ts`
+- `docs/api/meter-readings.md`, `drizzle/0032_reading_permissions.sql`, and
+  migration journal metadata
+
+Verification:
+
+- `npm run test:meter-readings:db`: passed, 6/6 tests, including permitted
+  Admin/Superadmin corrections and denied Meter Reader/Billing Officer
+  corrections.
+- `npm run test:meter-readings`: passed, 5/5 tests.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on changed app, permission, seed, and test files: passed.
+- `git diff --check`: passed; Git reported existing line-ending warnings.
+- Browser verification showed the customer sees their linked account, meters,
+  reading, invoice, and balance. The Meter Reader did not see a correction
+  control; the Superadmin did. The correction dialog interaction was
+  inconclusive, and the user confirmed that further dialog-click investigation
+  is not required; the service-level Superadmin correction test passed.
+- Captured and inspected the customer dashboard/account and Meter Reader
+  reading-form/verified-consumption screens at 360, 390, 768, and 1440 pixel
+  viewport widths. Customer page client and scroll widths matched at all four
+  sizes; no horizontal overflow was observed. Screenshots are attached in the
+  task conversation.
+- Ran `npx tsx src/scripts/prepare-customer-portal-ui-fixture.ts cleanup`
+  from the repository root against the localhost development database. A
+  follow-up query confirmed zero fixture customers, accounts, meters, users,
+  sessions, and queued emails. No email was sent.
+- Did not run `npm run build`: the pre-existing Next.js development server was
+  active on port 3000 and shares `.next`; it was left running.
+
+User approved invoice and billing work on 2026-11-28. Recommended next task:
+replace the staff `/dashboard/invoices` placeholder with a read-only invoice
+list, without adding invoice mutation or payment-management actions.

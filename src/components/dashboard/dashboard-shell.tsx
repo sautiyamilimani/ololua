@@ -10,6 +10,7 @@ type DashboardShellProps = {
   email: string;
   canManageStaffAccounts: boolean;
   canReadMeters: boolean;
+  canAccessMeterReadings: boolean;
   hasPersonalCustomerAccount: boolean;
   bottomNavVariant: "admin" | "officer" | "customer";
 };
@@ -40,11 +41,12 @@ function BottomNavIcon({ name }: { name: string }) {
   );
 }
 
-function DrawerIcon({ name }: { name: "dashboard" | "accounts" | "meters" | "customers" | "users" | "invitations" | "settings" }) {
+function DrawerIcon({ name }: { name: "dashboard" | "accounts" | "meters" | "readings" | "customers" | "users" | "invitations" | "settings" }) {
   const paths: Record<typeof name, ReactNode> = {
     dashboard: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5M9 21v-7h6v7" /></>,
     accounts: <><rect height="14" rx="2" width="18" x="3" y="5" /><path d="M8 9h8M8 13h5M16 17h2" /></>,
     meters: <><rect height="14" rx="3" width="18" x="3" y="5" /><path d="M7 13l2-3 2 2 3-5 3 6" /></>,
+    readings: <><rect height="16" rx="2" width="14" x="5" y="4" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
     customers: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5s5 2 5.5 5.5M16 6.5a2.5 2.5 0 0 1 0 5M16.5 13.5c2.1.5 3.5 2.3 4 5" /></>,
     users: <><circle cx="9" cy="8" r="3" /><path d="M3 19c.5-3.5 2.5-5.5 6-5.5s5.5 2 6 5.5M16 5.5a2.5 2.5 0 0 1 0 5M17 13.5c2.1.5 3.5 2.3 4 5" /></>,
     invitations: <><rect height="14" rx="2" width="18" x="3" y="5" /><path d="m3 7 9 6 9-6" /></>,
@@ -72,6 +74,7 @@ export function DashboardShell({
   email,
   canManageStaffAccounts,
   canReadMeters,
+  canAccessMeterReadings,
   hasPersonalCustomerAccount,
   bottomNavVariant,
 }: DashboardShellProps) {
@@ -157,6 +160,18 @@ export function DashboardShell({
                 >
                   <DrawerIcon name="meters" />
                   Meters
+                </Link>
+              </li>
+            )}
+            {canAccessMeterReadings && (
+              <li>
+                <Link
+                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-teal-50 hover:text-teal-900"
+                  href="/dashboard/meter-readings"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <DrawerIcon name="readings" />
+                  Meter readings
                 </Link>
               </li>
             )}

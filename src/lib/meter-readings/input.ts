@@ -1,10 +1,14 @@
 export type SubmitMeterReadingInput = {
   meterAssignmentId: string;
-  readingAt: Date;
   currentReading: string;
   idempotencyKey: string;
-  backdatedApprovalReason: string | null;
   notes: string | null;
+};
+
+export type CorrectMeterReadingInput = {
+  currentReading: string;
+  reason: string;
+  idempotencyKey: string;
 };
 
 function isUuid(value: unknown): value is string {
@@ -26,28 +30,18 @@ export function parseSubmitMeterReadingInput(value: unknown): SubmitMeterReading
   const record = value as Record<string, unknown>;
   const allowed = new Set([
     "meterAssignmentId",
-    "readingAt",
     "currentReading",
     "idempotencyKey",
-    "backdatedApprovalReason",
     "notes",
   ]);
   if (Object.keys(record).some((key) => !allowed.has(key))) return null;
   if (!isUuid(record.meterAssignmentId)) return null;
-  if (typeof record.readingAt !== "string") return null;
-  const readingAt = new Date(record.readingAt);
-  if (Number.isNaN(readingAt.getTime())) return null;
   const currentReading = parseReadingValue(record.currentReading);
   if (currentReading === null) return null;
   if (
     typeof record.idempotencyKey !== "string" ||
     record.idempotencyKey.trim().length === 0 ||
     record.idempotencyKey.trim().length > 100
-  ) return null;
-  if (
-    record.backdatedApprovalReason !== undefined &&
-    record.backdatedApprovalReason !== null &&
-    typeof record.backdatedApprovalReason !== "string"
   ) return null;
   if (
     record.notes !== undefined &&
@@ -57,16 +51,35 @@ export function parseSubmitMeterReadingInput(value: unknown): SubmitMeterReading
 
   return {
     meterAssignmentId: record.meterAssignmentId,
-    readingAt,
     currentReading,
     idempotencyKey: record.idempotencyKey.trim(),
-    backdatedApprovalReason:
-      typeof record.backdatedApprovalReason === "string"
-        ? record.backdatedApprovalReason.trim() || null
-        : null,
     notes:
       typeof record.notes === "string"
         ? record.notes.trim() || null
         : null,
+  };
+}
+
+export function parseCorrectMeterReadingInput(value: unknown): CorrectMeterReadingInput | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const allowed = new Set(["currentReading", "reason", "idempotencyKey"]);
+  if (Object.keys(record).some((key) => !allowed.has(key))) return null;
+
+  const currentReading = parseReadingValue(record.currentReading);
+  if (
+    currentReading === null ||
+    typeof record.reason !== "string" ||
+    record.reason.trim().length === 0 ||
+    record.reason.trim().length > 500 ||
+    typeof record.idempotencyKey !== "string" ||
+    record.idempotencyKey.trim().length === 0 ||
+    record.idempotencyKey.trim().length > 80
+  ) return null;
+
+  return {
+    currentReading,
+    reason: record.reason.trim(),
+    idempotencyKey: record.idempotencyKey.trim(),
   };
 }

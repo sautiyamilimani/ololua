@@ -330,6 +330,7 @@ meter_readings [icon: clipboard-list, color: "#b45309"] {
   id uuid pk
   meter_assignment_id uuid fk
   reading_at timestamptz "not null"
+  reading_month date "generated from reading_at in Africa/Nairobi; unique per meter assignment"
   previous_reading numeric(12,3) "not null"
   current_reading numeric(12,3) "not null"
   consumption numeric(12,3) "not null"
@@ -400,12 +401,26 @@ customer_meter_payment_allocations [icon: git-merge, color: "#0891b2"] {
 customer_account_credit_entries [icon: wallet-cards, color: "#047857"] {
   id uuid pk
   customer_meter_account_id uuid fk
-  entry_type varchar(40) "not null: PAYMENT_CREDIT | ALLOCATION | TRANSFER_IN | TRANSFER_OUT | REVERSAL"
+  entry_type varchar(40) "not null: PAYMENT_CREDIT | ALLOCATION | TRANSFER_IN | TRANSFER_OUT | REVERSAL | METER_READING_ADJUSTMENT"
   amount numeric(12,2) "signed, never zero"
   payment_id uuid fk "nullable"
   transfer_id uuid fk "nullable"
+  meter_reading_id uuid fk "required for METER_READING_ADJUSTMENT"
+  billing_id uuid fk "required for METER_READING_ADJUSTMENT"
   idempotency_key varchar(100) "unique not null"
   created_by uuid fk
+  created_at timestamptz "not null"
+}
+
+customer_notifications [icon: bell, color: "#0f766e"] {
+  id uuid pk
+  customer_id uuid fk
+  notification_type varchar(60) "not null: METER_READING_CORRECTION"
+  title varchar(160) "not null"
+  message text "not null"
+  meter_reading_id uuid fk "not null"
+  data jsonb "not null"
+  idempotency_key varchar(100) "unique not null"
   created_at timestamptz "not null"
 }
 
@@ -467,6 +482,10 @@ users.id < meter_assignments.removed_by
 
 meter_assignments.id < meter_readings.meter_assignment_id
 users.id < meter_readings.submitted_by
+meter_readings.id < customer_account_credit_entries.meter_reading_id
+customer_meter_billings.id < customer_account_credit_entries.billing_id
+meter_readings.id < customer_notifications.meter_reading_id
+customers.id < customer_notifications.customer_id
 
 // SERVICES AND TARIFFS
 service_types.id < service_variants.service_type_id
@@ -616,3 +635,7 @@ users.id < settings.updated_by
 // 37. A customer may have at most one non-closed Domestic Water service account across all domestic variants; closed accounts remain historical.
 // 38. Additional domestic meters and locations belong to separate meter assignments under the one current account.
 // 39. Suspending an account disconnects water but does not remove meter assignments; meter removal is a separate, audited action.
+// 40. An active meter assignment accepts at most one reading per Africa/Nairobi calendar month.
+// 41. Meter officers may submit only a reading dated in the current Africa/Nairobi month; only admins and superadmins may correct an existing reading.
+// 42. A reading correction preserves invoice snapshots and records signed per-invoice adjustments for the corrected and following readings. Positive adjustment means more is owed; negative means customer credit.
+// 43. Meter-reading corrections create customer-portal notices and queue email only for verified customer email addresses. Email delivery remains controlled by the outbox configuration.

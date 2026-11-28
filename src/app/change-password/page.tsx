@@ -3,16 +3,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { getDashboardShellNavigation } from "@/lib/auth/dashboard-navigation";
 import { getActiveSession } from "@/lib/auth/session";
 import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session-token";
-import { userHasPermission } from "@/lib/auth/permissions";
-import { METER_READ_PERMISSION } from "@/lib/auth/permissions";
-import { and, eq, isNull } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { customers, staffCustomerAccess } from "@/lib/db/schema";
 
 export const instant = false;
 
@@ -35,40 +31,11 @@ export default async function ChangePasswordPage() {
   if (!session) {
     redirect("/sign-in");
   }
-  const canReadMeters =
-    session.user.accountType === "staff" &&
-    await userHasPermission(session.user.id, METER_READ_PERMISSION);
-  const [personalCustomerAccess] =
-    session.user.accountType === "staff"
-      ? await db
-          .select({ id: staffCustomerAccess.id })
-          .from(staffCustomerAccess)
-          .innerJoin(customers, eq(staffCustomerAccess.customerId, customers.id))
-          .where(
-            and(
-              eq(staffCustomerAccess.staffUserId, session.user.id),
-              isNull(staffCustomerAccess.revokedAt),
-              eq(customers.isTrashed, false),
-            ),
-          )
-          .limit(1)
-      : [];
-  const bottomNavVariant =
-    session.user.accountType === "customer"
-      ? "customer"
-      : session.canManageStaffAccounts
-        ? "admin"
-        : "officer";
+
+  const navigationProps = await getDashboardShellNavigation(session);
 
   return (
-    <DashboardShell
-      canManageStaffAccounts={session.canManageStaffAccounts}
-      canReadMeters={canReadMeters}
-      hasPersonalCustomerAccount={personalCustomerAccess !== undefined}
-      bottomNavVariant={bottomNavVariant}
-      fullName={session.user.fullName}
-      email={session.user.email}
-    >
+    <DashboardShell {...navigationProps}>
       <section
         aria-labelledby="change-password-title"
         className="mx-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"

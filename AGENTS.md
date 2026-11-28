@@ -32,7 +32,7 @@ Correctness, PostgreSQL data integrity, security, maintainability, and plain-lan
 - SMS templates are stored as settings: `sms_payment_reminder_template`, `sms_payment_confirmation_template`, `sms_new_bill_template`, and `sms_announcement_template`.
 - SMS delivery infrastructure is not implemented; templates must not be represented as working SMS functionality.
 - Staff roles using the app are meter officers and administrators; the director is a management role.
-- Only the director and an admin may correct readings and payments or change water prices.
+- Only Admin and Superadmin may correct meter readings. Only the Director and Admin may correct payments or change water prices.
 
 ## Development stages
 
@@ -197,15 +197,15 @@ Never write planned work as completed work.
 ## Current project state
 
 - Stage: 4 - Frontend (sign-in, invitation acceptance, password-reset request, reset, and authenticated password-change pages approved); Stages 1-3 have approved work.
-- The project has 35 Drizzle tables and 28 journaled migrations. Migrations 0026-0028 have been reviewed and applied to the loopback development database only; 0028 relocates meter locations to assignments and removes service-account address/location columns.
-- An empty authenticated `/dashboard` and responsive dashboard navigation shell are approved. The navigation includes Accounts > Change password. Broader dashboard modules are not approved.
+- The project has 35 Drizzle tables and 31 journaled migrations (`0000`–`0030`). All 31 migrations have been reviewed and applied to the loopback development database only; `0028` relocates meter locations to assignments and removes service-account address/location columns, `0029` enforces at most one non-closed Domestic Water account per customer via trigger, and `0030` indexes `customer_meter_accounts(customer_id)`.
+- An authenticated `/dashboard` and responsive navigation shell are approved. The user has now approved invoice and billing workflows, to be implemented one small task at a time. This does not approve payment-management actions, other dashboard modules, or PWA work.
 - The first API endpoint, `GET /api/health`, is a process liveness check only and does not check database readiness.
 - The ERD copy is `olulua-erd`.
 - The sign-in/session/sign-out contract and implementation status are documented in `docs/api/authentication.md` and `PROJECT_PROGRESS.md`.
 - Stage 3 login/session/logout, invitation acceptance/issuance, password reset, authenticated current-password/email-OTP password change, and SMTP outbox delivery are implemented. The Stage 4 sign-in, invitation acceptance, password-reset request, reset, and authenticated password-change pages are implemented; broader frontend and PWA work is not approved. Outbox sending is explicitly disabled by default.
 - A general account settings page and its navigation are deferred by the user. Do not add them until separately approved; keep the protected change-password route available without linking it from sign-in.
 - Confirmed invitation rules, one-time development superadmin bootstrap, and implementation boundaries are documented in `docs/api/invitations.md`.
-- Do not expand frontend work beyond explicitly approved sign-in, invitation, password-reset, password-change, customer workspace, service-account, meter, and customer-email-verification flows, or begin PWA work, without further user approval.
+- Do not expand frontend work beyond explicitly approved sign-in, invitation, password-reset, password-change, customer workspace, service-account, meter, customer-email-verification, invoice, and billing flows, or begin PWA work, without further user approval.
 - For a fresh Copilot session/account, read this file, `PROJECT_PROGRESS.md`, and the relevant API contract before acting. The current pushed baseline includes the Stage 3 invitation/password-reset/SMTP implementation (`d6309942c0a030c1179d12fbd6cd4078b7a072db`), invitation/reset pages (`5f8461b9ea8b55fd5765440753970de16f2ed200`), and sign-in page (`77004cf90a1aa848519d542323e5ee26f1876460`). Consult `PROJECT_PROGRESS.md` for newer uncommitted work.
 - One explicitly approved local-development superadmin setup email was sent after the user confirmed sender review; no other queued application email was sent. For future sends, require a reachable `APP_ORIGIN` and sender review. The separate Gmail smoke test landed in Spam; SMTP authentication is not proof of inbox deliverability.
 

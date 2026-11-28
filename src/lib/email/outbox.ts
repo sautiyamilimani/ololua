@@ -41,6 +41,7 @@ export type EmailTemplateKey =
   | "password_reset"
   | "password_change_otp"
   | "customer_email_verification"
+  | "meter_reading_adjustment"
   | "staff_account_suspended"
   | "staff_account_reactivated";
 
@@ -177,7 +178,8 @@ function buildMessage(
   let secret: unknown = {};
   const isAccountStatusNotice =
     row.templateKey === "staff_account_suspended" ||
-    row.templateKey === "staff_account_reactivated";
+    row.templateKey === "staff_account_reactivated" ||
+    row.templateKey === "meter_reading_adjustment";
 
   if (isAccountStatusNotice) {
     if (row.secretPayloadEncrypted !== null) {
@@ -289,6 +291,50 @@ function buildMessage(
       "The code expires in 10 minutes. If you did not expect this message, contact Ololua Water Services.",
       "Ololua Water Services",
     ].join("\n");
+  } else if (row.templateKey === "meter_reading_adjustment") {
+    const accountNumber = requireString(row.templateData, "accountNumber");
+    const meterSerialNumber = requireString(row.templateData, "meterSerialNumber");
+    const readingMonth = requireString(row.templateData, "readingMonth");
+    const previousReading = requireString(row.templateData, "previousReading");
+    const correctedReading = requireString(row.templateData, "correctedReading");
+    const balanceAdjustment = requireString(row.templateData, "balanceAdjustment");
+    const accountBalance = requireString(row.templateData, "accountBalance");
+    const adjustmentLabel = balanceAdjustment.startsWith("-")
+      ? `-KES ${balanceAdjustment.slice(1)}`
+      : `+KES ${balanceAdjustment}`;
+    const accountBalanceLabel = accountBalance.startsWith("-")
+      ? `KES ${accountBalance.slice(1)} credit`
+      : accountBalance === "0.00"
+        ? "settled"
+        : `KES ${accountBalance} owed`;
+    subject = "Your Ololua meter reading was corrected";
+    text = [
+      `Hello ${fullName},`,
+      "",
+      `An administrator or superadministrator corrected the ${readingMonth} meter reading for account ${accountNumber} (meter ${meterSerialNumber}).`,
+      `Reading: ${previousReading} m³ → ${correctedReading} m³.`,
+      `Net adjustment across the corrected and following invoices: ${adjustmentLabel}.`,
+      `Account balance after correction: ${accountBalanceLabel}.`,
+      "",
+      "Sign in to your Ololua customer portal to review this correction.",
+      "Ololua Water Services",
+    ].join("\n");
+    html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f1f5f9;padding:24px;font-family:Arial,sans-serif;color:#0f172a;">
+    <main style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;">
+      <p style="color:#0f766e;font-size:12px;font-weight:700;letter-spacing:1px;">OLOLUA WATER SERVICES</p>
+      <h1 style="font-size:22px;">Your meter reading was corrected</h1>
+      <p>Hello ${escapeHtml(fullName)},</p>
+      <p>An administrator or superadministrator corrected the ${escapeHtml(readingMonth)} meter reading for account ${escapeHtml(accountNumber)} (meter ${escapeHtml(meterSerialNumber)}).</p>
+      <p>Reading: <strong>${escapeHtml(previousReading)} m³ → ${escapeHtml(correctedReading)} m³</strong>.</p>
+      <p>Net adjustment across the corrected and following invoices: <strong>${escapeHtml(adjustmentLabel)}</strong>.</p>
+      <p>Account balance after correction: <strong>${escapeHtml(accountBalanceLabel)}</strong>.</p>
+      <p>Sign in to your Ololua customer portal to review this correction.</p>
+      <p style="border-top:1px solid #e2e8f0;padding-top:16px;color:#64748b;font-size:13px;">To find out more, visit the Ololua Water Services website.</p>
+    </main>
+  </body>
+</html>`;
   } else {
     const token = typeof secret.token === "string" ? secret.token : undefined;
 

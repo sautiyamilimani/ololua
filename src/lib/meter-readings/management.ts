@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, lte, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   auditLogs,
@@ -17,9 +17,10 @@ import {
   users,
 } from "@/lib/db/schema";
 import { getSessionPolicy, type SessionPolicy } from "@/lib/auth/policy";
+import { READINGS_SUBMIT_PERMISSION } from "@/lib/auth/permissions";
 import { hashOpaqueToken } from "@/lib/auth/token";
 import type { SubmitMeterReadingInput } from "./input";
-import { getReadingConsumption } from "./state";
+import { getNairobiMonthWindow, getReadingConsumption } from "./state";
 import { addCalendarDays, calculateBillingAmount, formatUtcDate } from "../meter-billings/state";
 
 export type SubmitMeterReadingResult =
@@ -45,16 +46,16 @@ export type SubmitMeterReadingResult =
   | { kind: "account-not-active" }
   | { kind: "duplicate-reading" }
   | { kind: "current-reading-too-low"; previousReading: string }
-  | { kind: "backdated-approval-required" }
   | { kind: "tariff-not-found" }
   | { kind: "due-days-setting-invalid" };
 
 type DatabaseTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-async function authorizeReadingSubmitter(
+export async function authorizeReadingSubmitter(
   transaction: DatabaseTransaction,
   sessionToken: string,
   now: Date,
+  requiredPermission = READINGS_SUBMIT_PERMISSION,
 ) {
   const [session] = await transaction
     .select({
@@ -103,7 +104,7 @@ async function authorizeReadingSubmitter(
     .leftJoin(rolePermissions, eq(roles.id, rolePermissions.roleId))
     .leftJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
     .where(eq(userRoles.userId, actor.id));
-  if (!actorRoles.some((row) => row.permissionKey === "readings.submit")) {
+  if (!actorRoles.some((row) => row.permissionKey === requiredPermission)) {
     return { kind: "forbidden" as const };
   }
 
@@ -178,6 +179,8 @@ export async function submitMeterReading(
       if (!account) return { kind: "assignment-not-found" as const };
       if (account.status !== "ACTIVE") return { kind: "account-not-active" as const };
 
+      const monthWindow = getNairobiMonthWindow(now);
+
       const [existingIdempotency] = await transaction
         .select({ id: meterReadings.id })
         .from(meterReadings)
@@ -185,36 +188,30 @@ export async function submitMeterReading(
         .limit(1);
       if (existingIdempotency) return { kind: "duplicate-reading" as const };
 
+      const [monthlyReading] = await transaction
+        .select({ id: meterReadings.id })
+        .from(meterReadings)
+        .where(
+          and(
+            eq(meterReadings.meterAssignmentId, assignment.id),
+            gte(meterReadings.readingAt, monthWindow.start),
+            lt(meterReadings.readingAt, monthWindow.end),
+          ),
+        )
+        .limit(1);
+      if (monthlyReading) return { kind: "duplicate-reading" as const };
+
       const [timestampDuplicate] = await transaction
         .select({ id: meterReadings.id })
         .from(meterReadings)
         .where(
           and(
             eq(meterReadings.meterAssignmentId, assignment.id),
-            eq(meterReadings.readingAt, input.readingAt),
+            eq(meterReadings.readingAt, now),
           ),
         )
         .limit(1);
       if (timestampDuplicate) return { kind: "duplicate-reading" as const };
-
-      const [latestReading] = await transaction
-        .select({
-          readingAt: meterReadings.readingAt,
-          currentReading: meterReadings.currentReading,
-        })
-        .from(meterReadings)
-        .where(eq(meterReadings.meterAssignmentId, assignment.id))
-        .orderBy(desc(meterReadings.readingAt))
-        .limit(1)
-        .for("update");
-
-      if (
-        latestReading &&
-        input.readingAt.getTime() < latestReading.readingAt.getTime() &&
-        input.backdatedApprovalReason === null
-      ) {
-        return { kind: "backdated-approval-required" as const };
-      }
 
       const [precedingReading] = await transaction
         .select({
@@ -225,7 +222,7 @@ export async function submitMeterReading(
         .where(
           and(
             eq(meterReadings.meterAssignmentId, assignment.id),
-            lte(meterReadings.readingAt, input.readingAt),
+            lte(meterReadings.readingAt, now),
           ),
         )
         .orderBy(desc(meterReadings.readingAt))
@@ -251,7 +248,7 @@ export async function submitMeterReading(
         .insert(meterReadings)
         .values({
           meterAssignmentId: assignment.id,
-          readingAt: input.readingAt,
+          readingAt: now,
           previousReading,
           currentReading: input.currentReading,
           consumption,
@@ -273,10 +270,10 @@ export async function submitMeterReading(
           and(
             eq(serviceTariffs.serviceVariantId, account.serviceVariantId),
             eq(serviceTariffs.status, "ACTIVE"),
-            lte(serviceTariffs.effectiveFrom, input.readingAt),
+            lte(serviceTariffs.effectiveFrom, now),
             or(
               isNull(serviceTariffs.effectiveTo),
-              gt(serviceTariffs.effectiveTo, input.readingAt),
+              gt(serviceTariffs.effectiveTo, now),
             ),
           ),
         )
@@ -317,19 +314,8 @@ export async function submitMeterReading(
         throw new Error("Invoice number sequence returned an invalid value.");
       }
       const invoiceNumber = `OLO-INV-${nextValue.padStart(6, "0")}`;
-      const intervalStartCandidates = [
-        input.readingAt,
-        precedingReading?.readingAt ?? assignment.assignedAt,
-      ];
-      if (latestReading) {
-        intervalStartCandidates.push(latestReading.readingAt);
-      }
-      const intervalStart = new Date(
-        Math.min(...intervalStartCandidates.map((value) => value.getTime())),
-      );
-      const intervalEnd = new Date(
-        Math.max(...intervalStartCandidates.map((value) => value.getTime())),
-      );
+      const intervalStart = precedingReading?.readingAt ?? assignment.assignedAt;
+      const intervalEnd = now;
 
       const [billing] = await transaction
         .insert(customerMeterBillings)
@@ -370,13 +356,8 @@ export async function submitMeterReading(
           tariffRate: tariff.rate,
           totalAmount,
           dueDate: formatUtcDate(dueDate),
-          backdatedApproval:
-            latestReading &&
-            input.readingAt.getTime() < latestReading.readingAt.getTime(),
         },
-        metadata: input.backdatedApprovalReason
-          ? { backdatedApprovalReason: input.backdatedApprovalReason }
-          : null,
+        metadata: null,
         createdAt: now,
       });
 
@@ -407,7 +388,8 @@ export async function submitMeterReading(
     ) {
       if (
         error.cause.constraint === "meter_readings_idempotency_key_unique" ||
-        error.cause.constraint === "meter_readings_assignment_time_unique"
+        error.cause.constraint === "meter_readings_assignment_time_unique" ||
+        error.cause.constraint === "meter_readings_assignment_month_unique"
       ) {
         return { kind: "duplicate-reading" };
       }

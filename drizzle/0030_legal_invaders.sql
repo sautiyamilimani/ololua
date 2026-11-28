@@ -1,0 +1,1 @@
+CREATE INDEX "customer_meter_accounts_customer_id_idx" ON "customer_meter_accounts" USING btree ("customer_id");

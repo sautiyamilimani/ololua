@@ -76,6 +76,7 @@ async function seed() {
     { permissionKey: "customers.manage", displayName: "Manage Customers", module: "customers" },
     { permissionKey: "invitations.create_customer", displayName: "Invite Customer Users", module: "invitations" },
     { permissionKey: "readings.submit", displayName: "Submit Meter Readings", module: "meter_readings" },
+    { permissionKey: "readings.correct", displayName: "Correct Meter Readings", module: "meter_readings" },
     { permissionKey: "payments.record", displayName: "Record Payments", module: "payments" },
     { permissionKey: "meters.read", displayName: "Read Meters", module: "meters" },
     { permissionKey: "meters.manage", displayName: "Manage Meters", module: "meters" },
@@ -88,6 +89,7 @@ async function seed() {
   const [readCustomersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "customers.read")).limit(1);
   const [manageCustomersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "customers.manage")).limit(1);
   const [submitReadingsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "readings.submit")).limit(1);
+  const [correctReadingsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "readings.correct")).limit(1);
   const [recordPaymentsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "payments.record")).limit(1);
   const [readMetersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "meters.read")).limit(1);
   const [manageMetersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "meters.manage")).limit(1);
@@ -100,6 +102,7 @@ async function seed() {
     !readCustomersPermission ||
     !manageCustomersPermission ||
     !submitReadingsPermission ||
+    !correctReadingsPermission ||
     !recordPaymentsPermission ||
     !readMetersPermission ||
     !manageMetersPermission
@@ -121,6 +124,11 @@ async function seed() {
     { roleId: superadminRole.id, permissionId: manageMetersPermission.id },
     { roleId: adminRole.id, permissionId: manageMetersPermission.id },
     { roleId: adminRole.id, permissionId: submitReadingsPermission.id },
+    { roleId: superadminRole.id, permissionId: submitReadingsPermission.id },
+    { roleId: billingOfficerRole.id, permissionId: submitReadingsPermission.id },
+    { roleId: meterReaderRole.id, permissionId: submitReadingsPermission.id },
+    { roleId: adminRole.id, permissionId: correctReadingsPermission.id },
+    { roleId: superadminRole.id, permissionId: correctReadingsPermission.id },
     { roleId: adminRole.id, permissionId: recordPaymentsPermission.id },
   ]).onConflictDoNothing();
 

@@ -8,8 +8,10 @@ import {
   customerMeterBillings,
   customerMeterPaymentAllocations,
   customerMeterPayments,
+  customerUserAccess,
   customers,
   meterAssignments,
+  meterReadings,
   meters,
   paymentAllocationReversals,
   serviceVariants,
@@ -21,13 +23,18 @@ import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session-token";
-import { centsToMoney, moneyToCents } from "@/lib/payments/state";
+import {
+  centsToMoney,
+  moneyToCents,
+  signedCentsToMoney,
+} from "@/lib/payments/state";
+import { getCustomerAccountBalanceCents } from "@/lib/payments/account-balance";
 
 export const instant = false;
 
 export const metadata: Metadata = {
   title: "My customer account | Ololua Water Services",
-  description: "View your Ololua water service account, invoices, and payments.",
+  description: "View your Ololua customer details, meters, readings, invoices, and payments.",
   referrer: "no-referrer",
   robots: { index: false, follow: false },
 };
@@ -57,32 +64,59 @@ export default async function MyCustomerAccountPage() {
   if (!session) {
     redirect("/sign-in");
   }
-  if (session.user.accountType !== "staff") {
-    redirect("/dashboard");
-  }
+  const accessRows =
+    session.user.accountType === "customer"
+      ? await db
+          .select({
+            customerId: customers.id,
+            customerNumber: customers.customerNumber,
+            customerType: customers.customerType,
+            fullName: customers.fullName,
+            phone: customers.phone,
+            email: customers.email,
+            status: customers.status,
+          })
+          .from(customerUserAccess)
+          .innerJoin(
+            customers,
+            eq(customerUserAccess.customerId, customers.id),
+          )
+          .where(
+            and(
+              eq(customerUserAccess.userId, session.user.id),
+              isNull(customerUserAccess.revokedAt),
+              eq(customers.isTrashed, false),
+            ),
+          )
+          .orderBy(customers.customerNumber)
+      : session.user.accountType === "staff"
+        ? await db
+            .select({
+              customerId: customers.id,
+              customerNumber: customers.customerNumber,
+              customerType: customers.customerType,
+              fullName: customers.fullName,
+              phone: customers.phone,
+              email: customers.email,
+              status: customers.status,
+            })
+            .from(staffCustomerAccess)
+            .innerJoin(
+              customers,
+              eq(staffCustomerAccess.customerId, customers.id),
+            )
+            .where(
+              and(
+                eq(staffCustomerAccess.staffUserId, session.user.id),
+                isNull(staffCustomerAccess.revokedAt),
+                eq(customers.isTrashed, false),
+              ),
+            )
+            .limit(1)
+        : [];
 
-  const [access] = await db
-    .select({
-      customerId: customers.id,
-      customerNumber: customers.customerNumber,
-      customerType: customers.customerType,
-      fullName: customers.fullName,
-      phone: customers.phone,
-      email: customers.email,
-      status: customers.status,
-    })
-    .from(staffCustomerAccess)
-    .innerJoin(customers, eq(staffCustomerAccess.customerId, customers.id))
-    .where(
-      and(
-        eq(staffCustomerAccess.staffUserId, session.user.id),
-        isNull(staffCustomerAccess.revokedAt),
-        eq(customers.isTrashed, false),
-      ),
-    )
-    .limit(1);
-
-  if (!access) {
+  const primaryAccess = accessRows[0];
+  if (!primaryAccess) {
     return (
       <section className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <p className="text-sm font-semibold text-teal-800">My water services</p>
@@ -90,16 +124,18 @@ export default async function MyCustomerAccountPage() {
           My customer account
         </h1>
         <p className="mt-4 text-sm leading-6 text-slate-600">
-          No customer record is linked to this staff login. An authorized
-          administrator can enable access from your staff account details.
+          No customer record is linked to this login. Contact an authorized
+          administrator if you believe this is incorrect.
         </p>
       </section>
     );
   }
 
+  const customerIds = accessRows.map((access) => access.customerId);
   const accounts = await db
     .select({
       id: customerMeterAccounts.id,
+      customerId: customerMeterAccounts.customerId,
       accountNumber: customerMeterAccounts.accountNumber,
       status: customerMeterAccounts.status,
       variantName: serviceVariants.variantName,
@@ -111,27 +147,71 @@ export default async function MyCustomerAccountPage() {
       eq(customerMeterAccounts.serviceVariantId, serviceVariants.id),
     )
     .leftJoin(zones, eq(customerMeterAccounts.zoneId, zones.id))
-    .where(eq(customerMeterAccounts.customerId, access.customerId))
+    .where(inArray(customerMeterAccounts.customerId, customerIds))
     .orderBy(customerMeterAccounts.accountNumber);
 
   const accountIds = accounts.map((account) => account.id);
-  const assignments =
+  const accountBalances = new Map<string, bigint>();
+  if (accountIds.length > 0) {
+    await db.transaction(async (transaction) => {
+      for (const accountId of accountIds) {
+        accountBalances.set(
+          accountId,
+          await getCustomerAccountBalanceCents(transaction, accountId),
+        );
+      }
+    });
+  }
+  const [assignments, readings] =
     accountIds.length === 0
-      ? []
-      : await db
-          .select({
-            id: meterAssignments.id,
-            accountId: meterAssignments.customerMeterAccountId,
-            serialNumber: meters.serialNumber,
-            assignedAt: meterAssignments.assignedAt,
-            removedAt: meterAssignments.removedAt,
-            initialReading: meterAssignments.initialReading,
-            locationDescription: meterAssignments.locationDescription,
-          })
-          .from(meterAssignments)
-          .innerJoin(meters, eq(meterAssignments.meterId, meters.id))
-          .where(inArray(meterAssignments.customerMeterAccountId, accountIds))
-          .orderBy(desc(meterAssignments.assignedAt));
+      ? [[], []]
+      : await Promise.all([
+          db
+            .select({
+              id: meterAssignments.id,
+              accountId: meterAssignments.customerMeterAccountId,
+              serialNumber: meters.serialNumber,
+              assignedAt: meterAssignments.assignedAt,
+              removedAt: meterAssignments.removedAt,
+              initialReading: meterAssignments.initialReading,
+              locationDescription: meterAssignments.locationDescription,
+            })
+            .from(meterAssignments)
+            .innerJoin(meters, eq(meterAssignments.meterId, meters.id))
+            .where(inArray(meterAssignments.customerMeterAccountId, accountIds))
+            .orderBy(desc(meterAssignments.assignedAt)),
+          db
+            .select({
+              id: meterReadings.id,
+              accountId: meterAssignments.customerMeterAccountId,
+              accountNumber: customerMeterAccounts.accountNumber,
+              meterSerialNumber: meters.serialNumber,
+              readingAt: meterReadings.readingAt,
+              previousReading: meterReadings.previousReading,
+              currentReading: meterReadings.currentReading,
+              consumption: meterReadings.consumption,
+            })
+            .from(meterReadings)
+            .innerJoin(
+              meterAssignments,
+              eq(meterReadings.meterAssignmentId, meterAssignments.id),
+            )
+            .innerJoin(meters, eq(meterAssignments.meterId, meters.id))
+            .innerJoin(
+              customerMeterAccounts,
+              eq(
+                meterAssignments.customerMeterAccountId,
+                customerMeterAccounts.id,
+              ),
+            )
+            .where(
+              inArray(
+                meterAssignments.customerMeterAccountId,
+                accountIds,
+              ),
+            )
+            .orderBy(desc(meterReadings.readingAt)),
+        ]);
   const [bills, payments] =
     accountIds.length === 0
       ? [[], []]
@@ -233,6 +313,12 @@ export default async function MyCustomerAccountPage() {
     assignmentsByAccount.set(assignment.accountId, current);
   }
   const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const customerStatusLabel =
+    accessRows.length > 1
+      ? "Active portal access"
+      : primaryAccess.status === "active"
+        ? "Active customer"
+        : "Inactive customer";
 
   return (
     <section className="mx-auto w-full max-w-5xl space-y-6">
@@ -240,40 +326,53 @@ export default async function MyCustomerAccountPage() {
         <p className="text-sm font-semibold text-teal-100">My water services</p>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-tight !text-white sm:text-3xl">
               My customer account
             </h1>
             <p className="mt-2 font-mono text-sm text-teal-100">
-              {access.customerNumber} · {access.fullName}
+              {accessRows.length === 1
+                ? `${primaryAccess.customerNumber} · ${primaryAccess.fullName}`
+                : `${accessRows.length} linked customer records`}
             </p>
           </div>
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
-            {access.status === "active" ? "Active customer" : "Inactive customer"}
+            {customerStatusLabel}
           </span>
         </div>
         <p className="mt-5 max-w-2xl text-sm leading-6 text-teal-50">
-          This is a read-only view of your linked customer record. Customer
-          details, service accounts, invoices, and recorded payments are shown
-          below.
+          Read-only details for your linked customer record, service accounts,
+          meters, readings, invoices, payments, and balances are shown below.
         </p>
       </header>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <h2 className="text-lg font-semibold text-slate-950">Customer details</h2>
-        <dl className="mt-3 grid gap-x-8 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0">
-          {[
-            ["Type", access.customerType],
-            ["Phone", access.phone],
-            ["Email", access.email],
-          ].map(([label, value]) => (
-            <div className="grid gap-1 border-b border-slate-100 py-3" key={label}>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                {label}
-              </dt>
-              <dd className="break-words text-sm text-slate-900">{value}</dd>
-            </div>
+        <div className="mt-3 space-y-4">
+          {accessRows.map((access) => (
+            <article
+              className="rounded-xl border border-slate-200 p-4"
+              key={access.customerId}
+            >
+              <h3 className="font-mono text-sm font-semibold text-slate-950">
+                {access.customerNumber} · {access.fullName}
+              </h3>
+              <dl className="mt-2 grid gap-x-8 sm:grid-cols-2">
+                {[
+                  ["Type", access.customerType],
+                  ["Phone", access.phone],
+                  ["Email", access.email],
+                ].map(([label, value]) => (
+                  <div className="grid gap-1 border-b border-slate-100 py-3" key={label}>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      {label}
+                    </dt>
+                    <dd className="break-words text-sm text-slate-900">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
           ))}
-        </dl>
+        </div>
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -293,6 +392,7 @@ export default async function MyCustomerAccountPage() {
           <div className="mt-4 space-y-3">
             {accounts.map((account) => {
               const accountAssignments = assignmentsByAccount.get(account.id) ?? [];
+              const balance = accountBalances.get(account.id) ?? BigInt(0);
               return (
                 <article
                   className="rounded-xl border border-slate-200 p-4 sm:p-5"
@@ -308,6 +408,13 @@ export default async function MyCustomerAccountPage() {
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
                         {account.zoneName ?? "No zone"}
+                      </p>
+                      <p className="mt-2 text-sm font-semibold text-slate-900">
+                        Account balance: KES{" "}
+                        {balance < BigInt(0)
+                          ? signedCentsToMoney(-balance)
+                          : signedCentsToMoney(balance)}
+                        {balance < BigInt(0) ? " credit" : " due"}
                       </p>
                     </div>
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
@@ -344,6 +451,55 @@ export default async function MyCustomerAccountPage() {
                 </article>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-950">Meter readings</h2>
+          <span className="text-xs font-medium text-slate-500">
+            {readings.length} recorded{" "}
+            {readings.length === 1 ? "reading" : "readings"}
+          </span>
+        </div>
+        {readings.length === 0 ? (
+          <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+            No meter readings are recorded for these service accounts.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {readings.map((reading) => (
+              <article
+                className="rounded-xl border border-slate-200 p-4 sm:p-5"
+                key={reading.id}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-sm font-semibold text-slate-950">
+                      {reading.accountNumber} · {reading.meterSerialNumber}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {formatDateTime(reading.readingAt)}
+                    </p>
+                  </div>
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    ["Previous", `${reading.previousReading} m³`],
+                    ["Current", `${reading.currentReading} m³`],
+                    ["Consumption", `${reading.consumption} m³`],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-slate-500">{label}</dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-900">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ))}
           </div>
         )}
       </section>

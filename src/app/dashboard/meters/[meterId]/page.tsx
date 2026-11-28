@@ -18,6 +18,7 @@ import { getActiveSession } from "@/lib/auth/session";
 import {
   METER_MANAGE_PERMISSION,
   METER_READ_PERMISSION,
+  READINGS_SUBMIT_PERMISSION,
   userHasPermission,
 } from "@/lib/auth/permissions";
 import {
@@ -81,8 +82,10 @@ export default async function MeterDetailsPage({
     .limit(1);
   if (!meter) notFound();
 
-  const canManage =
-    await userHasPermission(session.user.id, METER_MANAGE_PERMISSION);
+  const [canManage, canSubmitReadings] = await Promise.all([
+    userHasPermission(session.user.id, METER_MANAGE_PERMISSION),
+    userHasPermission(session.user.id, READINGS_SUBMIT_PERMISSION),
+  ]);
   const assignments = await db
     .select({
       id: meterAssignments.id,
@@ -248,15 +251,28 @@ export default async function MeterDetailsPage({
                       {assignment.accountNumber}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                      assignment.removedAt
-                        ? "bg-slate-100 text-slate-700"
-                        : "bg-teal-100 text-teal-800"
-                    }`}
-                  >
-                    {assignment.removedAt ? "Previous" : "Current"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!assignment.removedAt &&
+                      meter.status === "ACTIVE" &&
+                      assignment.accountStatus === "ACTIVE" &&
+                      canSubmitReadings && (
+                        <Link
+                          className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900 transition hover:bg-teal-100"
+                          href={`/dashboard/meter-readings?assignmentId=${assignment.id}`}
+                        >
+                          Submit reading
+                        </Link>
+                      )}
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        assignment.removedAt
+                          ? "bg-slate-100 text-slate-700"
+                          : "bg-teal-100 text-teal-800"
+                      }`}
+                    >
+                      {assignment.removedAt ? "Previous" : "Current"}
+                    </span>
+                  </div>
                 </div>
                 <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                   <div>
