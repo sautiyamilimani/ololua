@@ -13,6 +13,7 @@
         "db:studio": "drizzle-kit studio",
         "db:seed": "tsx src/lib/db/seed.ts",
         "auth:bootstrap-superadmin": "tsx src/scripts/bootstrap-superadmin.ts",
+        "auth:bootstrap-superadmin:production": "tsx src/scripts/bootstrap-superadmin-production.ts",
         "email:process-outbox": "tsx src/scripts/process-email-outbox.ts",
         "email:verify-smtp": "tsx src/scripts/verify-email-smtp.ts",
         "test:customers": "tsx --test src/lib/customers/query.test.ts src/lib/customers/input.test.ts",

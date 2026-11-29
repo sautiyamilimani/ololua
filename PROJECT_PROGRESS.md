@@ -4561,14 +4561,95 @@ Model impact and status:
 - In the current ERD, an invoice is tied to one meter reading but also belongs
   to a customer service account. Payments and credit entries are currently
   service-account scoped, so credit can be shared across meter assignments.
-- The confirmed meter-assignment credit scope differs from the ERD and needs a
-  reviewed ERD/schema change before implementation. Existing credit-transfer
-  behavior must also be reconciled with meter-scoped balances.
-- No ERD, schema, code, migration, or database changes were made for this
-  clarification. Payment-entry UI and automatic meter-credit application
-  remain unimplemented.
+- The confirmed meter-assignment credit scope required an ERD/schema update.
+  The database-design slice below is now in progress. Existing account-level
+  credit history is being preserved as explicitly scoped legacy history.
+- Payment-entry UI and automatic meter-credit application remain
+  unimplemented.
 
-Recommended next task: revise the ERD and database design for meter-assignment
-credit, including how existing credit transfers interact with that scope;
-then implement payment entry and automatic credit allocation in approved,
-separately verified slices.
+The meter-assignment credit database changes and the next approved stage are
+recorded in the following section.
+
+## Meter-scoped credit database design (Stage 1 in progress)
+
+Confirmed decisions:
+
+- New payment credits and credit transfers are scoped to meter assignments.
+  Transfers require source and destination meter assignments.
+- Existing account-level credit entries and transfers are preserved with
+  `ACCOUNT_LEGACY` scope. New rows default to `METER_ASSIGNMENT` scope.
+- Applying credit to an invoice is a negative `ALLOCATION` ledger entry linked
+  to the invoice and its reading; the payment-method list remains unchanged.
+- Invoice, reading, and meter-assignment composite keys support database
+  constraints that prevent a meter credit allocation from referencing a
+  different meter's invoice.
+
+Implementation:
+
+- Updated `olulua-erd` with meter-scoped credit and transfer decisions.
+- Updated the Drizzle credit, transfer, reading, assignment, and invoice
+  schemas with meter-assignment links, composite foreign keys, scope checks,
+  allocation reference checks, and signed amount validation.
+- Generated migrations `0033_closed_scorpion.sql` and
+  `0034_hard_vapor.sql`. Reviewed and reordered `0033` so referenced unique
+  keys are created before their composite foreign keys. Adjusted `0034` so
+  existing rows receive `ACCOUNT_LEGACY` while the default for new rows is
+  `METER_ASSIGNMENT`.
+
+Verification:
+
+- `npm run db:generate`: passed; a final generation check reported no schema
+  changes.
+- Targeted ESLint on the five changed Drizzle schema files: passed.
+- `npx tsc --noEmit`: passed.
+- Read-only loopback database check: 0 credit entries, 0 credit transfers, and
+  0 payments. No rows were changed.
+- No migration was applied. Do not apply these migrations until the payment,
+  reversal, correction, and transfer writers are updated to provide
+  meter-assignment scope.
+
+Next task: begin Stage 2 by defining the payment-recording Route Handler
+contract, then update the Stage 3 payment and credit writers before applying
+the reviewed migrations or adding the Stage 4 invoice actions.
+
+## Production Superadmin bootstrap tooling
+
+The user confirmed that the Next.js app is hosted on Vercel, PostgreSQL is on
+Neon, production migrations have been applied, and production roles/permissions
+have not been seeded. The user approved implementing a production-safe
+one-time bootstrap path. No production credentials were read, and no
+production database was contacted or changed.
+
+Implementation:
+
+- Extracted the existing authentication roles, permissions, and
+  role-permission grants into `src/lib/db/auth-seed.ts`, preserving the same
+  reference data for the development seed.
+- Added `auth:bootstrap-superadmin:production`, a separate one-off command.
+  It requires `--confirm-production` and an exact `--expected-db-host` match,
+  refuses loopback targets, requires a non-loopback HTTPS `APP_ORIGIN` and the
+  outbox encryption key, and uses the existing verified-TLS database
+  connection.
+- The production command seeds only authentication reference rows and then
+  calls the existing singleton-protected bootstrap service. It does not run
+  migrations, create development sample records, set a password, or send
+  email. Reference rows may remain if invitation creation is rejected; those
+  inserts are idempotent.
+- Updated `docs/api/invitations.md` with the production command and safety
+  limits. `npm run db:seed` remains a development-only script.
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on changed scripts and seed files: passed.
+- `npx tsx --test src/lib/auth/superadmin-production-bootstrap-config.test.ts`:
+  passed, 3 tests covering explicit production confirmation, exact remote
+  database-host matching, and HTTPS/non-loopback app-origin requirements.
+- `git diff --check`: passed.
+- The production bootstrap command was not run; no production database was
+  changed.
+
+Next step: review the Neon database hostname and Vercel production environment
+configuration, then explicitly approve running the documented one-time
+bootstrap command. Do not enable or process the email outbox until the app
+origin and sender delivery settings have been reviewed.

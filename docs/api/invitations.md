@@ -108,6 +108,26 @@ npm run auth:bootstrap-superadmin -- --name "Full Name" --email user@example.com
 
 The command is limited to a loopback PostgreSQL database and requires the `superadmin` role to have been added by the development seed. It creates an invited staff user, assigns the singleton superadmin role, stores only a hashed invitation token, and queues the existing invitation email with the token encrypted. The recipient follows the invitation link to verify the email and choose a password. No password is seeded or printed. The command does not send email; outbox sending remains separately gated.
 
+For an explicitly confirmed production bootstrap, use the separate command:
+
+```text
+npm run auth:bootstrap-superadmin:production -- --confirm-production --expected-db-host <neon-database-hostname> --name "Full Name" --email user@example.com
+```
+
+Run it only from a trusted one-off environment with the Vercel production
+environment variables securely provided. Get the database hostname from the
+Neon connection details; the command refuses to proceed unless it exactly
+matches the hostname in `DATABASE_URL`, is not loopback, and
+`APP_ORIGIN` uses HTTPS. The command uses the application's verified-TLS
+database connection, idempotently adds only role, permission, and
+role-permission reference rows needed by authentication, then performs the
+existing singleton-guarded bootstrap. It does not run migrations, add
+development sample records, or send email. The invitation is queued in the
+outbox. Review `APP_ORIGIN` and sender deliverability before separately
+enabling and running outbox delivery. Never use `npm run db:seed` against
+production; that development seed creates sample customer, service, and meter
+records.
+
 The command refuses a different account after a superadmin is assigned. Re-running it for the same still-invited account replaces the pending link and queues a fresh one. Normal staff invitation requests cannot assign `superadmin`.
 
 ### Customer login versus service accounts

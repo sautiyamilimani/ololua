@@ -3,9 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
-import { roles } from "./schema/roles";
-import { permissions } from "./schema/permissions";
-import { rolePermissions } from "./schema/role-permissions";
+import { seedAuthenticationReferenceData } from "./auth-seed";
 import { zones } from "./schema/zones";
 import { serviceTypes } from "./schema/service-types";
 import { unitsOfMeasure } from "./schema/units-of-measure";
@@ -63,74 +61,7 @@ async function seed() {
       description: "Number of calendar days from invoice issue to due date",
     })
     .where(eq(settings.key, "invoice_due_days"));
-  await db.insert(roles).values([
-    { roleKey: "admin", displayName: "Administrator", isSystemRole: true },
-    { roleKey: "customer", displayName: "Customer", isSystemRole: true },
-    { roleKey: "superadmin", displayName: "Superadministrator", isSystemRole: true },
-    { roleKey: "billing_officer", displayName: "Billing Officer", isSystemRole: false },
-    { roleKey: "meter_reader", displayName: "Meter Reader", isSystemRole: false },
-  ]).onConflictDoNothing();
-
-  await db.insert(permissions).values([
-    { permissionKey: "customers.read", displayName: "Read Customers", module: "customers" },
-    { permissionKey: "customers.manage", displayName: "Manage Customers", module: "customers" },
-    { permissionKey: "invitations.create_customer", displayName: "Invite Customer Users", module: "invitations" },
-    { permissionKey: "readings.submit", displayName: "Submit Meter Readings", module: "meter_readings" },
-    { permissionKey: "readings.correct", displayName: "Correct Meter Readings", module: "meter_readings" },
-    { permissionKey: "payments.record", displayName: "Record Payments", module: "payments" },
-    { permissionKey: "meters.read", displayName: "Read Meters", module: "meters" },
-    { permissionKey: "meters.manage", displayName: "Manage Meters", module: "meters" },
-  ]).onConflictDoNothing();
-
-  const [adminRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.roleKey, "admin")).limit(1);
-  const [superadminRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.roleKey, "superadmin")).limit(1);
-  const [billingOfficerRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.roleKey, "billing_officer")).limit(1);
-  const [meterReaderRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.roleKey, "meter_reader")).limit(1);
-  const [readCustomersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "customers.read")).limit(1);
-  const [manageCustomersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "customers.manage")).limit(1);
-  const [submitReadingsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "readings.submit")).limit(1);
-  const [correctReadingsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "readings.correct")).limit(1);
-  const [recordPaymentsPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "payments.record")).limit(1);
-  const [readMetersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "meters.read")).limit(1);
-  const [manageMetersPermission] = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.permissionKey, "meters.manage")).limit(1);
-
-  if (
-    !adminRole ||
-    !superadminRole ||
-    !billingOfficerRole ||
-    !meterReaderRole ||
-    !readCustomersPermission ||
-    !manageCustomersPermission ||
-    !submitReadingsPermission ||
-    !correctReadingsPermission ||
-    !recordPaymentsPermission ||
-    !readMetersPermission ||
-    !manageMetersPermission
-  ) {
-    throw new Error("Seed role or permission lookup failed.");
-  }
-
-  await db.insert(rolePermissions).values([
-    { roleId: adminRole.id, permissionId: readCustomersPermission.id },
-    { roleId: superadminRole.id, permissionId: readCustomersPermission.id },
-    { roleId: billingOfficerRole.id, permissionId: readCustomersPermission.id },
-    { roleId: meterReaderRole.id, permissionId: readCustomersPermission.id },
-    { roleId: adminRole.id, permissionId: readMetersPermission.id },
-    { roleId: superadminRole.id, permissionId: readMetersPermission.id },
-    { roleId: billingOfficerRole.id, permissionId: readMetersPermission.id },
-    { roleId: meterReaderRole.id, permissionId: readMetersPermission.id },
-    { roleId: adminRole.id, permissionId: manageCustomersPermission.id },
-    { roleId: superadminRole.id, permissionId: manageCustomersPermission.id },
-    { roleId: superadminRole.id, permissionId: manageMetersPermission.id },
-    { roleId: adminRole.id, permissionId: manageMetersPermission.id },
-    { roleId: adminRole.id, permissionId: submitReadingsPermission.id },
-    { roleId: superadminRole.id, permissionId: submitReadingsPermission.id },
-    { roleId: billingOfficerRole.id, permissionId: submitReadingsPermission.id },
-    { roleId: meterReaderRole.id, permissionId: submitReadingsPermission.id },
-    { roleId: adminRole.id, permissionId: correctReadingsPermission.id },
-    { roleId: superadminRole.id, permissionId: correctReadingsPermission.id },
-    { roleId: adminRole.id, permissionId: recordPaymentsPermission.id },
-  ]).onConflictDoNothing();
+  await db.transaction(seedAuthenticationReferenceData);
 
   await db.insert(zones).values({
     zoneName: "Ololua Central",
