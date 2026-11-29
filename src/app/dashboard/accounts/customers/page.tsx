@@ -69,7 +69,7 @@ export default async function CustomersPage({
         className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       >
         <h1
-          className="text-2xl font-semibold tracking-tight text-slate-950"
+          className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only"
           id="customers-title"
         >
           Customers
@@ -155,7 +155,7 @@ export default async function CustomersPage({
         <div>
           <p className="mb-2 text-sm font-semibold text-teal-800">Accounts</p>
           <h1
-            className="text-2xl font-semibold tracking-tight text-slate-950"
+            className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only"
             id="customers-title"
           >
             Customers

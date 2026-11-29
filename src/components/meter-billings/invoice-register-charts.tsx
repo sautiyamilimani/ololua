@@ -128,7 +128,7 @@ export function InvoiceRegisterCharts({
 
   return (
     <section
-      aria-labelledby="invoice-summary-title"
+      aria-label="Invoice summary"
       className="space-y-3"
       key={[
         summary.totalInvoiceCount,
@@ -141,19 +141,16 @@ export function InvoiceRegisterCharts({
         summary.remainingAmount,
       ].join(":")}
     >
-      <header className="flex flex-wrap items-end justify-between gap-2 px-1">
+      <article
+        aria-labelledby="invoice-summary-mobile-title"
+        className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:hidden"
+      >
         <h2
-          className="text-base font-semibold text-slate-900"
-          id="invoice-summary-title"
+          className="mb-3 text-base font-semibold text-slate-900"
+          id="invoice-summary-mobile-title"
         >
           Invoice summary
         </h2>
-      </header>
-
-      <article
-        aria-label="Invoice status summary"
-        className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:hidden"
-      >
         <div className="relative mx-auto aspect-square w-full max-w-[220px]">
           <svg
             aria-labelledby="invoice-donut-title invoice-donut-description"
@@ -243,6 +240,15 @@ export function InvoiceRegisterCharts({
           ))}
         </dl>
       </article>
+
+      <header className="hidden items-end justify-between gap-2 px-1 sm:flex">
+        <h2
+          className="text-base font-semibold text-slate-900"
+          id="invoice-summary-desktop-title"
+        >
+          Invoice summary
+        </h2>
+      </header>
 
       <div className="hidden gap-3 sm:grid sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => {

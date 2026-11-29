@@ -4294,3 +4294,281 @@ Blocker and recommended next step:
   filter outside-click/Escape dismissal, empty table headers, and the meter
   edit/removal forms (cancel without submitting a removal). Then record those
   results before marking the UI task complete.
+
+## Responsive invoice register and dashboard titles (complete)
+
+Current approved stage: Stage 4 — Frontend.
+
+Work completed:
+
+- The mobile dashboard header now displays a route-specific title across the
+  dashboard. Duplicate page headings are visually hidden below desktop width
+  while remaining available to assistive technology; distinct record names
+  remain visible.
+- Removed the invoice register's read-only badge and status-column sorting.
+  The status filter remains available.
+- Replaced the invoice search button with debounced live search. Search updates
+  the URL and preserves the active status and sort parameters.
+- Moved the mobile invoice-summary heading into the donut card. Mobile invoice
+  cards now show the invoice number, customer name, meter number, and meter
+  assignment location before the amount and due-date details. Customer/account
+  numbers remain available in the row-details dialog.
+- Read the invoice location from the meter assignment referenced by the
+  invoice's meter reading, preserving the assignment-specific location. No
+  schema or migration changes were needed.
+
+Files changed:
+
+- `src/app/api/invoices/export/route.ts`
+- `src/app/dashboard/accounts/customers/[customerId]/meter-accounts/new/page.tsx`
+- `src/app/dashboard/accounts/customers/[customerId]/page.tsx`
+- `src/app/dashboard/accounts/customers/new/page.tsx`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/accounts/customers/trashed/page.tsx`
+- `src/app/dashboard/accounts/invitations/page.tsx`
+- `src/app/dashboard/accounts/users/[userId]/page.tsx`
+- `src/app/dashboard/accounts/users/page.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/app/dashboard/meter-readings/page.tsx`
+- `src/app/dashboard/meters/[meterId]/page.tsx`
+- `src/app/dashboard/meters/new/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/app/dashboard/my-customer-account/page.tsx`
+- `src/app/dashboard/page.tsx`
+- `src/app/dashboard/settings/page.tsx`
+- `src/components/dashboard/dashboard-shell.tsx`
+- `src/components/meter-billings/invoice-register-charts.tsx`
+- `src/components/meter-billings/invoice-register-search.tsx`
+- `src/lib/meter-billings/query.ts`
+- `src/lib/meter-billings/state.ts`
+- `src/lib/meter-billings/pdf.test.ts`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on all changed TypeScript files: passed.
+- `npm run test:meter-billings`: 10 tests passed.
+- `git diff --check`: passed (Git emitted its existing LF-to-CRLF warning for
+  `src/app/dashboard/meter-readings/page.tsx`).
+- At `http://192.168.137.1:3000/dashboard/invoices`, captured and inspected
+  screenshots at 360x800, 390x844, 768x1024, and 1440x900. Additional attached
+  captures show a matching search, an empty result, and the open invoice
+  details dialog.
+- No horizontal overflow: document widths were 345px at 360px, 375px at
+  390px, 753px at 768px, and 1425px at 1440px.
+- Browser-tested live search for a matching invoice, a no-match result, clearing
+  the search, and preservation of status/sort parameters. Verified route titles
+  for Dashboard, Invoices, Meters, Customers, Meter readings, Settings,
+  Billings, and Usage. The desktop status header has no sort control.
+- `npm run build` was not run because the active Next.js development server
+  shares `.next`. No database operation was performed.
+
+Open ambiguities: none.
+
+Recommended next task: continue with the next separately approved invoice or
+billing workflow task; do not begin payment-management actions or other
+dashboard modules without approval.
+
+## Invoice card M-Pesa request placeholder (complete)
+
+Current approved stage: Stage 4 — Frontend.
+
+Work completed:
+
+- Reordered the responsive invoice cards: invoice number and status, customer
+  and details action, total/paid/balance due, then meter/location/due date.
+- Added a full-width `Request Mpesa Payment` button at the bottom of each
+  responsive invoice card. It uses the native disabled state and is visibly
+  muted; supporting text states that M-Pesa requests are not available yet.
+- This is a UI placeholder only. It does not initiate a payment or call an API.
+
+Files changed:
+
+- `src/app/dashboard/invoices/page.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npx eslint "src\app\dashboard\invoices\page.tsx"`: passed.
+- `npm run test:meter-billings`: passed, 10 tests.
+- `git diff --check`: passed.
+- At `http://192.168.137.1:3000/dashboard/invoices`, captured and inspected
+  screenshots at 360x800, 390x844, 768x1024, and 1440x900. The responsive cards
+  and disabled button were visible at mobile and tablet widths; the desktop
+  invoice table remained visible without the mobile-only button.
+- Browser verified that all 5 visible mobile payment buttons are disabled,
+  the M-Pesa-unavailable explanation is present, and the invoice details
+  dialog still opens from its relocated eye control at 360x800.
+- No horizontal overflow: document widths were 345px at 360px, 375px at
+  390px, 753px at 768px, and 1425px at 1440px.
+- `npm run build` was not run because the active Next.js development server
+  shares `.next`. No database operation or migration was performed.
+
+Open ambiguities: none for the disabled UI placeholder. The payment
+eligibility, amount, and initiation rules remain to be confirmed before a
+functional M-Pesa flow is implemented.
+
+Recommended next task: obtain approval for the M-Pesa payment workflow and
+confirm payment rules before enabling this button or adding payment behavior.
+
+## Invoice detail hierarchy and responsive dialog polish (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Work completed:
+
+- Increased visual emphasis on the customer name and outstanding balance in
+  invoice cards.
+- Kept invoice detail rows evenly distributed and readable, hid visible
+  scrollbars on the invoice page and its detail dialog, and preserved scrolling
+  when content exceeds the dialog.
+- Closed invoice detail dialogs on viewport resize. This prevents a dialog
+  opened in the desktop table from remaining modal after switching to the
+  mobile card layout.
+- The `Request Mpesa Payment` buttons remain disabled and do not initiate a
+  payment.
+
+Files changed:
+
+- `src/app/dashboard/invoices/page.tsx`
+- `src/components/tables/table-row-details-dialog.tsx`
+- `src/app/globals.css`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npx eslint "src\components\tables\table-row-details-dialog.tsx" "src\app\dashboard\invoices\page.tsx"`: passed.
+- `npm run test:meter-billings`: passed, 10 tests.
+- `git diff --check`: passed after this progress update.
+- At `http://192.168.137.1:3000/dashboard/invoices`, captured and inspected
+  open-dialog and closed-page screenshots at 360x800, 390x844, 768x1024, and
+  1440x900.
+- Opened a desktop invoice dialog, resized through mobile, tablet, and desktop
+  widths, and verified each resize closed the dialog. Verified the mobile
+  details control remained clickable afterward.
+- The detail content fit without internal scrolling at all tested sizes. The
+  document width matched each viewport width, and all five mobile M-Pesa
+  buttons remained disabled.
+- `npm run build` was not run because the active Next.js development server
+  shares `.next`. No database operation was performed.
+
+Open ambiguities: none for the invoice display. Payment eligibility, amount,
+and initiation rules remain unconfirmed.
+
+Recommended next task: confirm the M-Pesa payment workflow and payment rules
+before enabling the placeholder button or adding payment behavior.
+
+## Billing section label renamed to Payments (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Work completed:
+
+- Renamed the visible staff and customer navigation label from `Billings` to
+  `Payments`.
+- Updated the mobile page title, page heading, and document title to
+  `Payments`.
+- Kept `/dashboard/billings` as the route to avoid breaking existing links.
+  The page remains a coming-soon placeholder; no payment-management behavior
+  was added.
+
+Files changed:
+
+- `src/components/dashboard/dashboard-shell.tsx`
+- `src/app/dashboard/billings/page.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npx eslint "src\components\dashboard\dashboard-shell.tsx" "src\app\dashboard\billings\page.tsx"`: passed.
+- `git diff --check`: passed.
+- At `http://192.168.137.1:3000/dashboard/billings`, captured and inspected
+  screenshots at 360x800, 390x844, 768x1024, and 1440x900.
+- Browser checks confirmed the mobile navigation displays `Payments` without
+  `Billings`, the desktop Quick access drawer shows `Payments` as the current
+  page, and the page heading and document title use `Payments`.
+- No horizontal overflow was observed at the tested viewport sizes.
+- `npm run build` was not run because the active Next.js development server
+  shares `.next`. No database operation was performed.
+
+Open ambiguities: none for the label change. Payment-management actions remain
+unapproved and are not implemented.
+
+Recommended next task: confirm the payment workflow and payment rules before
+implementing payment-management actions.
+
+## Read-only Payments history and status filter (implementation incomplete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Work completed:
+
+- Replaced the Payments coming-soon placeholder with read-only payment history.
+  Management users see all records; customer users are scoped to their linked
+  customer accounts.
+- Added newest-first pagination and a status filter for Pending, Completed,
+  Failed, and Reversed payments. The filter appears in the desktop table header
+  and as a compact control on mobile/tablet. Changing the filter resets the
+  page; pagination retains the selected status.
+- No payment mutation, manual payment entry, or M-Pesa/STK Push behavior was
+  added. The user's future payment rules remain planning decisions, not
+  implemented functionality.
+
+Files changed:
+
+- `src/app/dashboard/billings/page.tsx`
+- `src/lib/payments/history-query.ts`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npx eslint "src\app\dashboard\billings\page.tsx" "src\lib\payments\history-query.ts"`: passed.
+- `git diff --check`: passed; Git reported existing line-ending normalization warnings for unrelated changed files.
+- The local app opened at `http://localhost:3000/dashboard/billings` but redirected to `/sign-in` because the browser has no authenticated session. Therefore the payment page, status-filter interactions, and required 360px, 390px, tablet, and 1440px screenshots could not be verified in this turn.
+- No database operation or fixture data was used.
+
+Blocker: restore the authorized local Admin/Superadmin browser session before
+verifying the Payments page and filter at the required viewports. Do not mark
+this UI task complete until the screenshots and filter interactions are
+checked.
+
+Recommended next task: restore the local management browser session, verify
+filter selection and page reset at mobile/tablet/desktop sizes, capture the
+required screenshots, and update this verification record.
+
+## Manual payment entry and meter-scoped credit (design clarified)
+
+Confirmed decisions:
+
+- Manual payment entry is for Admin, Superadmin, and Director. In this context,
+  Director is the management role previously referred to as "manager."
+- An excess payment remains as credit for the same meter assignment and is
+  automatically applied to that meter's next invoice when the invoice is
+  recorded. The resulting invoice balance must reflect the credit immediately.
+- Show this as a credit-ledger allocation (for example, "Credit applied"), not
+  as a new payment method.
+- The invoice list should provide clearly labeled payment actions in a desktop
+  Actions column. On mobile, group the actions at the bottom of the invoice
+  card.
+
+Model impact and status:
+
+- In the current ERD, an invoice is tied to one meter reading but also belongs
+  to a customer service account. Payments and credit entries are currently
+  service-account scoped, so credit can be shared across meter assignments.
+- The confirmed meter-assignment credit scope differs from the ERD and needs a
+  reviewed ERD/schema change before implementation. Existing credit-transfer
+  behavior must also be reconciled with meter-scoped balances.
+- No ERD, schema, code, migration, or database changes were made for this
+  clarification. Payment-entry UI and automatic meter-credit application
+  remain unimplemented.
+
+Recommended next task: revise the ERD and database design for meter-assignment
+credit, including how existing credit transfers interact with that scope;
+then implement payment entry and automatic credit allocation in approved,
+separately verified slices.

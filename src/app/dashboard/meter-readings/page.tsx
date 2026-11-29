@@ -88,7 +88,7 @@ export default async function MeterReadingsPage({
   if (session.user.accountType !== "staff") {
     return (
       <section className="app-card p-6">
-        <h1 className="text-2xl font-extrabold text-[var(--ink)]">Meter readings</h1>
+        <h1 className="sr-only text-2xl font-extrabold text-[var(--ink)] lg:not-sr-only">Meter readings</h1>
         <p className="mt-3 text-sm text-[var(--muted)]">
           Meter reading capture is only available to authorized staff accounts.
         </p>
@@ -105,7 +105,7 @@ export default async function MeterReadingsPage({
   if (!canSubmit && !canReadMeters) {
     return (
       <section className="app-card p-6">
-        <h1 className="text-2xl font-extrabold text-[var(--ink)]">Meter readings</h1>
+        <h1 className="sr-only text-2xl font-extrabold text-[var(--ink)] lg:not-sr-only">Meter readings</h1>
         <p className="mt-3 text-sm text-[var(--muted)]">
           You do not have permission to view or submit meter readings.
         </p>
@@ -146,7 +146,7 @@ export default async function MeterReadingsPage({
 
       <header className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div>
-          <h1 className="text-2xl font-extrabold text-[var(--ink)]">
+          <h1 className="sr-only text-2xl font-extrabold text-[var(--ink)] lg:not-sr-only">
             Meter readings
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">

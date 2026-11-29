@@ -50,7 +50,7 @@ export default async function NewCustomerMeterAccountPage({
   if (!(await userHasPermission(session.user.id, CUSTOMER_MANAGE_PERMISSION))) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-950">Add service account</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add service account</h1>
         <p className="mt-3 text-sm text-slate-600">
           You do not have permission to manage customer accounts.
         </p>
@@ -111,7 +111,7 @@ export default async function NewCustomerMeterAccountPage({
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <header className="mb-6">
         <p className="mb-2 text-sm font-semibold text-teal-800">Customer accounts</p>
-        <h1 className="text-2xl font-semibold text-slate-950">Add service account</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add service account</h1>
         <p className="mt-2 text-sm text-slate-600">
           Create a meter account for {customer.fullName}.
         </p>

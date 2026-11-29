@@ -232,6 +232,20 @@
       "when": 1795874392390,
       "tag": "0032_reading_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795959779104,
+      "tag": "0033_closed_scorpion",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795959950819,
+      "tag": "0034_hard_vapor",
+      "breakpoints": true
     }
   ]
 }

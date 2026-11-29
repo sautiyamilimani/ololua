@@ -37,6 +37,7 @@ export type InvoiceRegisterItem = {
   customerNumber: string;
   accountNumber: string;
   meterSerialNumber: string;
+  meterLocation: string | null;
   billingPeriodStart: string;
   billingPeriodEnd: string;
   previousReading: string;
@@ -146,6 +147,7 @@ export async function listInvoiceRegister(
       customerNumber: customers.customerNumber,
       accountNumber: customerMeterAccounts.accountNumber,
       meterSerialNumber: meters.serialNumber,
+      meterLocation: meterAssignments.locationDescription,
       billingPeriodStart: customerMeterBillings.billingPeriodStart,
       billingPeriodEnd: customerMeterBillings.billingPeriodEnd,
       previousReading: customerMeterBillings.previousReading,
@@ -190,6 +192,7 @@ export async function listInvoiceRegister(
       customerNumber: row.customerNumber,
       accountNumber: row.accountNumber,
       meterSerialNumber: row.meterSerialNumber,
+      meterLocation: row.meterLocation,
       billingPeriodStart: row.billingPeriodStart,
       billingPeriodEnd: row.billingPeriodEnd,
       previousReading: row.previousReading,

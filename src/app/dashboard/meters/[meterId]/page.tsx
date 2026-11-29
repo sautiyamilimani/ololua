@@ -58,7 +58,7 @@ export default async function MeterDetailsPage({
   ) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-950">Meter details</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Meter details</h1>
         <p className="mt-3 text-sm text-slate-600">
           You do not have permission to view meters.
         </p>

@@ -120,7 +120,7 @@ export default async function MyCustomerAccountPage() {
     return (
       <section className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <p className="text-sm font-semibold text-teal-800">My water services</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+        <h1 className="sr-only mt-2 text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only">
           My customer account
         </h1>
         <p className="mt-4 text-sm leading-6 text-slate-600">
@@ -326,7 +326,7 @@ export default async function MyCustomerAccountPage() {
         <p className="text-sm font-semibold text-teal-100">My water services</p>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight !text-white sm:text-3xl">
+            <h1 className="sr-only text-2xl font-semibold tracking-tight !text-white sm:text-3xl lg:not-sr-only">
               My customer account
             </h1>
             <p className="mt-2 font-mono text-sm text-teal-100">

@@ -63,7 +63,7 @@ export default async function TrashedCustomersPage({
   ) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-950">Trashed customers</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Trashed customers</h1>
         <p className="mt-3 text-sm text-slate-600">
           You do not have permission to view customer records.
         </p>
@@ -149,7 +149,7 @@ export default async function TrashedCustomersPage({
           <div>
             <p className="text-sm font-semibold text-teal-800">Accounts</p>
             <h1
-              className="text-2xl font-semibold tracking-tight text-slate-950"
+              className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only"
               id="trashed-customers-title"
             >
               Trashed customers

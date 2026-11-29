@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, numeric, text, timestamp, uuid, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, numeric, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { customerMeterAccounts } from "./customer-meter-accounts";
 import { meters } from "./meters";
 import { users } from "./users";
@@ -21,6 +21,10 @@ export const meterAssignments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    unique("meter_assignments_id_account_unique").on(
+      table.id,
+      table.customerMeterAccountId,
+    ),
     uniqueIndex("meter_assignments_active_meter_unique").on(table.meterId).where(sql`${table.removedAt} is null`),
   ],
 );

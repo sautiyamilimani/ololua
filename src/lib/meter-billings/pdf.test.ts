@@ -10,6 +10,7 @@ const invoice: InvoiceRegisterItem = {
   customerNumber: "OLO-000201",
   accountNumber: "OLO-000055",
   meterSerialNumber: "MTR_005",
+  meterLocation: null,
   billingPeriodStart: "2026-11-27",
   billingPeriodEnd: "2026-11-28",
   previousReading: "0.000",

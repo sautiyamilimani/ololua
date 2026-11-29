@@ -68,6 +68,54 @@ function DrawerIcon({ name }: { name: "dashboard" | "accounts" | "meters" | "rea
   );
 }
 
+function getDashboardPageTitle(
+  pathname: string,
+  bottomNavVariant: DashboardShellProps["bottomNavVariant"],
+): string {
+  if (pathname === "/dashboard") {
+    return bottomNavVariant === "customer" ? "Customer portal" : "Dashboard";
+  }
+
+  const titles: Record<string, string> = {
+    "/dashboard/account": "My account",
+    "/dashboard/accounts/customers": "Customers",
+    "/dashboard/accounts/customers/new": "Add customer",
+    "/dashboard/accounts/customers/trashed": "Trashed customers",
+    "/dashboard/accounts/invitations": "Invitations",
+    "/dashboard/accounts/users": "Manage users",
+    "/dashboard/billings": "Payments",
+    "/dashboard/invoices": "Invoices",
+    "/dashboard/meter-readings": "Meter readings",
+    "/dashboard/meters": "Meters",
+    "/dashboard/meters/new": "Add meter",
+    "/dashboard/my-customer-account": "My customer account",
+    "/dashboard/settings": "Billing and SMS settings",
+    "/dashboard/usage": "Usage",
+  };
+  const exactTitle = titles[pathname];
+  if (exactTitle) return exactTitle;
+
+  if (pathname.startsWith("/dashboard/accounts/customers/")) {
+    const segments = pathname.split("/").filter(Boolean);
+    if (segments[4] === "meter-accounts" && segments[5] === "new") {
+      return "Add service account";
+    }
+    if (segments[4] === "meter-accounts" && segments[5]) {
+      return "Customer service account";
+    }
+    if (segments.length === 4) return "Customer details";
+  }
+
+  if (pathname.startsWith("/dashboard/accounts/users/")) {
+    return "Staff account details";
+  }
+  if (pathname.startsWith("/dashboard/meters/")) {
+    return "Meter details";
+  }
+
+  return "Dashboard";
+}
+
 export function DashboardShell({
   children,
   fullName,
@@ -81,6 +129,7 @@ export function DashboardShell({
   const router = useRouter();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const pageTitle = getDashboardPageTitle(pathname, bottomNavVariant);
 
   async function signOut(): Promise<void> {
     try {
@@ -100,7 +149,7 @@ export function DashboardShell({
       ? [
           { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
           { label: "Invoices", href: "/dashboard/invoices", icon: "invoice" },
-          { label: "Billings", href: "/dashboard/billings", icon: "billing" },
+          { label: "Payments", href: "/dashboard/billings", icon: "billing" },
           { label: "Customers", href: "/dashboard/accounts/customers", icon: "customers" },
         ]
       : bottomNavVariant === "officer"
@@ -112,7 +161,7 @@ export function DashboardShell({
           ]
         : [
             { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-            { label: "Billings", href: "/dashboard/billings", icon: "billing" },
+            { label: "Payments", href: "/dashboard/billings", icon: "billing" },
             { label: "Usage", href: "/dashboard/usage", icon: "readings" },
             { label: "Profile", href: "/change-password", icon: "profile" },
           ];
@@ -351,7 +400,15 @@ export function DashboardShell({
               )}
             </svg>
           </button>
-          <p className="text-sm font-extrabold tracking-[-0.02em] text-[var(--ink)]">Ololua MIS</p>
+          <span
+            aria-hidden="true"
+            className="min-w-0 truncate text-sm font-extrabold tracking-[-0.02em] text-[var(--ink)] lg:hidden"
+          >
+            {pageTitle}
+          </span>
+          <p className="hidden text-sm font-extrabold tracking-[-0.02em] text-[var(--ink)] lg:block">
+            Ololua MIS
+          </p>
         </header>
         <main className="mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-[1560px] p-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">
           {children}

@@ -30,8 +30,7 @@ function isInvoiceRegisterSortKey(
     value === "customer" ||
     value === "total" ||
     value === "outstanding" ||
-    value === "due" ||
-    value === "status"
+    value === "due"
   );
 }
 

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { InvoiceRegisterCharts } from "@/components/meter-billings/invoice-register-charts";
+import { InvoiceRegisterSearch } from "@/components/meter-billings/invoice-register-search";
 import { Breadcrumbs } from "@/components/navigation/breadcrumbs";
 import { TableHeaderFilter } from "@/components/tables/table-header-filter";
 import {
@@ -114,7 +114,7 @@ function InvoiceStatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(status)}`}
+      className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(status)}`}
     >
       {status.replaceAll("_", " ")}
     </span>
@@ -128,6 +128,7 @@ function getInvoiceDetails(invoice: InvoiceRegisterItem): TableRowDetail[] {
     { label: "Customer number", value: invoice.customerNumber },
     { label: "Service account", value: invoice.accountNumber },
     { label: "Meter", value: invoice.meterSerialNumber },
+    { label: "Meter location", value: invoice.meterLocation ?? "Not specified" },
     {
       label: "Billing period",
       value: `${formatNairobiDate(invoice.billingPeriodStart)} – ${formatNairobiDate(invoice.billingPeriodEnd)}`,
@@ -151,51 +152,79 @@ function getInvoiceDetails(invoice: InvoiceRegisterItem): TableRowDetail[] {
 }
 
 function InvoiceCard({ invoice }: { invoice: InvoiceRegisterItem }) {
+  const paymentUnavailableId = `invoice-mpesa-unavailable-${invoice.id}`;
+
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="break-all font-mono text-sm font-semibold text-slate-950">
-            {invoice.invoiceNumber}
-          </h2>
-          <p className="mt-1 break-words text-sm font-medium text-slate-800">
-            {invoice.customerName}
-          </p>
-          <p className="mt-1 break-words text-xs text-slate-500">
-            {invoice.customerNumber} · account {invoice.accountNumber} · meter{" "}
-            {invoice.meterSerialNumber}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <InvoiceStatusBadge status={invoice.status} />
-          <TableRowDetailsDialog
-            details={getInvoiceDetails(invoice)}
-            title={`Invoice ${invoice.invoiceNumber}`}
-            triggerLabel={`View details for invoice ${invoice.invoiceNumber}`}
-          />
-        </div>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 break-all font-mono text-sm font-semibold text-slate-950">
+          {invoice.invoiceNumber}
+        </h2>
+        <InvoiceStatusBadge status={invoice.status} />
       </header>
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="min-w-0 break-words text-base font-semibold leading-snug text-slate-950">
+          {invoice.customerName}
+        </p>
+        <TableRowDetailsDialog
+          closeOnViewportChange
+          details={getInvoiceDetails(invoice)}
+          rowLayout="space-between"
+          title={`Invoice ${invoice.invoiceNumber}`}
+          triggerLabel={`View details for invoice ${invoice.invoiceNumber}`}
+        />
+      </div>
+
+      <dl className="mt-3 grid grid-cols-3 gap-x-2 border-y border-slate-100 py-3 sm:gap-x-4">
         <div className="min-w-0">
           <dt className="text-xs font-medium text-slate-500">Total</dt>
-          <dd className="mt-1 text-sm font-semibold text-slate-900">
+          <dd className="mt-1 break-words text-xs font-semibold tabular-nums text-slate-900 sm:text-sm">
             {formatKes(invoice.adjustedAmount)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-slate-500">Outstanding</dt>
-          <dd className="mt-1 text-sm font-semibold text-teal-900">
-            {formatKes(invoice.outstandingAmount)}
+          <dt className="text-xs font-medium text-slate-500">Paid</dt>
+          <dd className="mt-1 break-words text-xs font-semibold tabular-nums text-slate-900 sm:text-sm">
+            {formatKes(invoice.allocatedAmount)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-slate-500">Due date</dt>
-          <dd className="mt-1 text-sm font-medium text-slate-800">
-            {formatNairobiDate(invoice.dueDate)}
+          <dt className="text-xs font-semibold text-teal-800">Balance due</dt>
+          <dd className="mt-1 break-words text-xs font-extrabold tabular-nums text-teal-900 sm:text-sm">
+            {formatKes(invoice.outstandingAmount)}
           </dd>
         </div>
       </dl>
+
+      <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-5 text-slate-600">
+        <span className="font-medium">Meter {invoice.meterSerialNumber}</span>
+        <span aria-hidden="true">·</span>
+        <span className="break-words">
+          {invoice.meterLocation?.trim() || "Not specified"}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="whitespace-nowrap">
+          Due {formatNairobiDate(invoice.dueDate)}
+        </span>
+      </p>
+
+      <div className="mt-3 border-t border-slate-100 pt-3">
+        <button
+          aria-describedby={paymentUnavailableId}
+          className="min-h-11 w-full cursor-not-allowed rounded-lg border border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600"
+          disabled
+          type="button"
+        >
+          Request Mpesa Payment
+        </button>
+        <p
+          className="mt-1.5 text-center text-xs text-slate-500"
+          id={paymentUnavailableId}
+        >
+          M-Pesa payment requests are not available yet.
+        </p>
+      </div>
     </article>
   );
 }
@@ -305,21 +334,12 @@ function InvoiceTable({
               </div>
             </th>
             <th
-              aria-sort={getTableAriaSort("status", sort, direction)}
               className="px-4 py-3"
               scope="col"
             >
               <div className="flex items-center justify-between gap-1">
                 <span>Status</span>
                 <div className="flex items-center">
-                  <TableHeaderSort
-                    currentDirection={direction}
-                    currentSort={sort}
-                    label="status"
-                    pathname="/dashboard/invoices"
-                    query={{ q: searchTerm || undefined, status: statusFilter }}
-                    sortKey="status"
-                  />
                   <TableHeaderFilter
                     currentValue={statusFilter}
                     label="Status"
@@ -376,7 +396,9 @@ function InvoiceTable({
               </td>
               <td className="px-3 py-4 text-center align-top">
                 <TableRowDetailsDialog
+                  closeOnViewportChange
                   details={getInvoiceDetails(invoice)}
+                  rowLayout="space-between"
                   title={`Invoice ${invoice.invoiceNumber}`}
                   triggerLabel={`View details for invoice ${invoice.invoiceNumber}`}
                 />
@@ -407,7 +429,7 @@ export default async function InvoicesPage({
   if (!session.canManageStaffAccounts) {
     return (
       <section className="app-card p-6">
-        <h1 className="text-2xl font-extrabold text-[var(--ink)]">Invoices</h1>
+        <h1 className="sr-only text-2xl font-extrabold text-[var(--ink)] lg:not-sr-only">Invoices</h1>
         <p className="mt-3 text-sm text-[var(--muted)]">
           The invoice register is available to administrators only.
         </p>
@@ -434,7 +456,6 @@ export default async function InvoicesPage({
     "total",
     "outstanding",
     "due",
-    "status",
   ];
   const sortValue = typeof params.sort === "string" ? params.sort : undefined;
   const sort = allowedSorts.find((allowedSort) => allowedSort === sortValue);
@@ -462,107 +483,54 @@ export default async function InvoicesPage({
   ]);
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-5">
-      <Breadcrumbs
-        items={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Invoices" },
-        ]}
-      />
+    <section className="invoice-register-page mx-auto w-full max-w-7xl space-y-5">
+      <div className="hidden lg:block">
+        <Breadcrumbs
+          items={[
+            { label: "Dashboard", href: "/dashboard" },
+            { label: "Invoices" },
+          ]}
+        />
+      </div>
 
       <header className="flex flex-wrap items-start justify-between gap-4 px-1">
         <div>
-          <p className="text-sm font-semibold text-teal-800">Billing</p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[var(--ink)]">
+          <h1 className="sr-only text-2xl font-extrabold tracking-tight text-[var(--ink)] lg:not-sr-only">
             Invoices
           </h1>
         </div>
-        <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-          Read only
-        </span>
       </header>
 
       <InvoiceRegisterCharts summary={summary} />
 
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <form
-            action="/dashboard/invoices"
-            className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center"
-            method="get"
-          >
-            <label className="sr-only" htmlFor="invoice-search">
-              Search invoices by invoice number, customer, account, or meter
-            </label>
-            <input
-              autoComplete="off"
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 sm:text-sm"
-              defaultValue={searchTerm}
-              id="invoice-search"
-              maxLength={MAX_SEARCH_LENGTH}
-              name="q"
-              placeholder="Search invoice, customer, account, or meter"
-              type="search"
-            />
-            {statusFilter !== "all" && (
-              <input name="status" type="hidden" value={statusFilter} />
-            )}
-            {sort && (
-              <>
-                <input name="sort" type="hidden" value={sort} />
-                <input name="direction" type="hidden" value={direction} />
-              </>
-            )}
-            <div className="flex gap-2 sm:shrink-0">
-              <button
-                className="min-h-11 flex-1 rounded-lg bg-teal-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-900 sm:flex-none"
-                type="submit"
-              >
-                Search
-              </button>
-              {searchTerm || statusFilter !== "all" ? (
-                <Link
-                  className="flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                  href={
-                    sort
-                      ? `/dashboard/invoices?sort=${sort}&direction=${direction}`
-                      : "/dashboard/invoices"
-                  }
-                >
-                  Clear
-                </Link>
-              ) : null}
-            </div>
-          </form>
-          <a
-            aria-label="Download invoice register as PDF"
-            className="flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-teal-800 px-4 py-2.5 text-sm font-semibold text-teal-900 transition hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 sm:w-auto"
-            download
-            href={downloadHref}
-          >
-            <svg
-              aria-hidden="true"
-              className="size-4"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.8"
-              viewBox="0 0 24 24"
-            >
-              <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-              <path d="M5 17v3h14v-3" />
-            </svg>
-            Download PDF
-          </a>
-        </div>
+        <InvoiceRegisterSearch
+          direction={direction}
+          maxLength={MAX_SEARCH_LENGTH}
+          searchTerm={searchTerm}
+          sort={sort}
+          status={statusFilter === "all" ? undefined : statusFilter}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-slate-800">
-            {invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}
-            {searchTerm ? " match this search" : " shown"}
+            <span className="sm:hidden">
+              {invoices.length}{" "}
+              {searchTerm
+                ? invoices.length === 1
+                  ? "match"
+                  : "matches"
+                : invoices.length === 1
+                  ? "invoice"
+                  : "invoices"}
+            </span>
+            <span className="hidden sm:inline">
+              {invoices.length}{" "}
+              {invoices.length === 1 ? "invoice" : "invoices"}
+              {searchTerm ? " match this search" : " shown"}
+            </span>
           </p>
           <div className="xl:hidden">
             <TableHeaderFilter
@@ -579,7 +547,9 @@ export default async function InvoicesPage({
             />
           </div>
           <div className="flex items-center gap-1 xl:hidden">
-            <span className="text-xs font-medium text-slate-500">Sort</span>
+            <span className="sr-only text-xs font-medium text-slate-500 sm:not-sr-only">
+              Sort
+            </span>
             <TableHeaderSort
               currentDirection={direction}
               currentSort={sort}
@@ -590,6 +560,28 @@ export default async function InvoicesPage({
             />
           </div>
         </div>
+        <a
+          aria-label="Export invoice register as PDF"
+          className="ml-auto inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-teal-800 px-2.5 py-1.5 text-sm font-semibold text-teal-900 transition hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+          download
+          href={downloadHref}
+          title="Export invoice register as PDF"
+        >
+          <svg
+            aria-hidden="true"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.8"
+            viewBox="0 0 24 24"
+          >
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+            <path d="M5 17v3h14v-3" />
+          </svg>
+          Export
+        </a>
       </div>
 
       <InvoiceTable

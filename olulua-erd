@@ -401,12 +401,14 @@ customer_meter_payment_allocations [icon: git-merge, color: "#0891b2"] {
 customer_account_credit_entries [icon: wallet-cards, color: "#047857"] {
   id uuid pk
   customer_meter_account_id uuid fk
+  credit_scope varchar(24) "not null: ACCOUNT_LEGACY | METER_ASSIGNMENT; new rows default METER_ASSIGNMENT"
+  meter_assignment_id uuid fk "null only for ACCOUNT_LEGACY; required for METER_ASSIGNMENT"
   entry_type varchar(40) "not null: PAYMENT_CREDIT | ALLOCATION | TRANSFER_IN | TRANSFER_OUT | REVERSAL | METER_READING_ADJUSTMENT"
   amount numeric(12,2) "signed, never zero"
   payment_id uuid fk "nullable"
   transfer_id uuid fk "nullable"
-  meter_reading_id uuid fk "required for METER_READING_ADJUSTMENT"
-  billing_id uuid fk "required for METER_READING_ADJUSTMENT"
+  meter_reading_id uuid fk "required for ALLOCATION and METER_READING_ADJUSTMENT"
+  billing_id uuid fk "required for ALLOCATION and METER_READING_ADJUSTMENT"
   idempotency_key varchar(100) "unique not null"
   created_by uuid fk
   created_at timestamptz "not null"
@@ -428,6 +430,9 @@ customer_account_credit_transfers [icon: arrow-left-right, color: "#7c3aed"] {
   id uuid pk
   from_account_id uuid fk
   to_account_id uuid fk
+  credit_scope varchar(24) "not null: ACCOUNT_LEGACY | METER_ASSIGNMENT; new rows default METER_ASSIGNMENT"
+  from_meter_assignment_id uuid fk "required for METER_ASSIGNMENT transfers"
+  to_meter_assignment_id uuid fk "required for METER_ASSIGNMENT transfers"
   amount numeric(12,2) "not null > 0"
   status varchar(20) "not null: PENDING | CONFIRMED | REVOKED | EXPIRED | FAILED"
   token_hash varchar(64) "unique, nullable"
@@ -482,8 +487,17 @@ users.id < meter_assignments.removed_by
 
 meter_assignments.id < meter_readings.meter_assignment_id
 users.id < meter_readings.submitted_by
+customer_meter_payments.id < customer_account_credit_entries.payment_id
+customer_account_credit_transfers.id < customer_account_credit_entries.transfer_id
 meter_readings.id < customer_account_credit_entries.meter_reading_id
 customer_meter_billings.id < customer_account_credit_entries.billing_id
+meter_assignments.id < customer_account_credit_entries.meter_assignment_id
+users.id < customer_account_credit_entries.created_by
+customer_meter_accounts.id < customer_account_credit_transfers.from_account_id
+customer_meter_accounts.id < customer_account_credit_transfers.to_account_id
+meter_assignments.id < customer_account_credit_transfers.from_meter_assignment_id
+meter_assignments.id < customer_account_credit_transfers.to_meter_assignment_id
+users.id < customer_account_credit_transfers.created_by
 meter_readings.id < customer_notifications.meter_reading_id
 customers.id < customer_notifications.customer_id
 
@@ -549,11 +563,13 @@ users.id < settings.updated_by
 // - UNIQUE (meter_id) WHERE removed_at IS NULL            -> one active assignment per meter
 // - decide whether an account may have several active meters; if not:
 //   UNIQUE (customer_meter_account_id) WHERE removed_at IS NULL
+// - UNIQUE (id, customer_meter_account_id) supports account-scoped assignment FKs
 
 // READINGS
 // - CHECK (current_reading >= previous_reading)
 // - CHECK (consumption = current_reading - previous_reading)
 // - UNIQUE (meter_assignment_id, reading_at)
+// - UNIQUE (id, meter_assignment_id) supports meter-scoped credit references
 // - first reading of an assignment uses meter_assignments.initial_reading as previous_reading
 // - later readings use the last accepted reading of the same assignment (check inside a locked transaction)
 
@@ -564,6 +580,7 @@ users.id < settings.updated_by
 
 // BILLING
 // - UNIQUE (id, customer_meter_account_id) on customer_meter_billings
+// - UNIQUE (id, meter_reading_id, customer_meter_account_id) supports credit allocation references
 
 // PAYMENTS
 // - UNIQUE (id, customer_meter_account_id) on customer_meter_payments
@@ -576,6 +593,12 @@ users.id < settings.updated_by
 // - total allocations per payment <= payment amount (transaction + row lock)
 // - total allocations per bill <= bill total_amount (transaction + row lock)
 // - only COMPLETED payments can be allocated; reversing a payment must reverse its allocations
+// - METER_ASSIGNMENT credit entries require a meter_assignment_id belonging to customer_meter_account_id
+// - legacy credit entries retain ACCOUNT_LEGACY scope and are not automatically allocated across meters
+// - credit ALLOCATION entries are negative, reference a billing and its meter reading, and must match that reading's meter assignment
+// - new PAYMENT_CREDIT, REVERSAL, TRANSFER_IN and TRANSFER_OUT entries are scoped to a meter assignment
+// - METER_ASSIGNMENT credit transfers require both assignment IDs to belong to their corresponding accounts; legacy transfers remain ACCOUNT_LEGACY
+// - new credit entries use positive amounts for PAYMENT_CREDIT, REVERSAL and TRANSFER_IN; negative for TRANSFER_OUT and ALLOCATION
 
 // AUTH
 // - UNIQUE (user_id) WHERE status = 'pending' on invitations
@@ -639,3 +662,7 @@ users.id < settings.updated_by
 // 41. Meter officers may submit only a reading dated in the current Africa/Nairobi month; only admins and superadmins may correct an existing reading.
 // 42. A reading correction preserves invoice snapshots and records signed per-invoice adjustments for the corrected and following readings. Positive adjustment means more is owed; negative means customer credit.
 // 43. Meter-reading corrections create customer-portal notices and queue email only for verified customer email addresses. Email delivery remains controlled by the outbox configuration.
+// 44. New unallocated payment credit is associated with the meter assignment selected for the payment and is not shared with other meters on that account.
+// 45. Available meter-assignment credit is automatically allocated to that assignment's next invoice in the invoice-recording transaction; the invoice balance is updated immediately.
+// 46. Credit allocation is represented by a negative ALLOCATION ledger entry linked to the invoice and its meter reading, not a new payment method.
+// 47. New credit transfers identify source and destination meter assignments; transfer approval and expiry rules still apply.

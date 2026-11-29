@@ -112,6 +112,22 @@ a {
   box-shadow: 0 30px 70px -24px rgba(7, 31, 43, .48);
 }
 
+.invoice-details-no-scrollbar {
+  scrollbar-width: none;
+}
+
+.invoice-details-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+html:has(.invoice-register-page) {
+  scrollbar-width: none;
+}
+
+html:has(.invoice-register-page)::-webkit-scrollbar {
+  display: none;
+}
+
 .ololua-confirm-dialog::backdrop {
   background: rgba(7, 31, 43, .62);
   backdrop-filter: blur(4px);
@@ -124,6 +140,10 @@ a {
     margin: auto 0 0;
     border-radius: 28px 28px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .ololua-confirm-dialog.invoice-details-no-scrollbar {
+    max-height: min(94dvh, 48rem);
   }
 }
 

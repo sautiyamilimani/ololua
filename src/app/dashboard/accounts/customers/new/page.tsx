@@ -35,7 +35,7 @@ export default async function NewCustomerPage() {
   ) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-950">Add customer</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add customer</h1>
         <p className="mt-3 text-sm text-slate-600">
           You do not have permission to manage customer records.
         </p>
@@ -65,7 +65,7 @@ export default async function NewCustomerPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <header className="mb-6">
         <p className="mb-2 text-sm font-semibold text-teal-800">Accounts</p>
-        <h1 className="text-2xl font-semibold text-slate-950">Add customer</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add customer</h1>
         <p className="mt-2 text-sm text-slate-600">
           Customer numbers and active status are assigned automatically.
         </p>

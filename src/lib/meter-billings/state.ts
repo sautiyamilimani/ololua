@@ -57,8 +57,7 @@ export type InvoiceRegisterSortKey =
   | "customer"
   | "total"
   | "outstanding"
-  | "due"
-  | "status";
+  | "due";
 
 export type InvoiceRegisterSortDirection = "asc" | "desc";
 
@@ -109,9 +108,6 @@ export function sortInvoiceRegister<T extends InvoiceRegisterSortable>(
       }
       case "due":
         comparison = left.dueDate.localeCompare(right.dueDate);
-        break;
-      case "status":
-        comparison = left.status.localeCompare(right.status);
         break;
     }
 

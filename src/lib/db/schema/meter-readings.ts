@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, date, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { meterAssignments } from "./meter-assignments";
 import { users } from "./users";
 
@@ -22,6 +22,10 @@ export const meterReadings = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    unique("meter_readings_id_assignment_unique").on(
+      table.id,
+      table.meterAssignmentId,
+    ),
     check("meter_readings_current_check", sql`${table.currentReading} >= ${table.previousReading}`),
     check("meter_readings_consumption_check", sql`${table.consumption} = ${table.currentReading} - ${table.previousReading}`),
     uniqueIndex("meter_readings_assignment_time_unique").on(table.meterAssignmentId, table.readingAt),

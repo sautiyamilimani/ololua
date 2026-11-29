@@ -80,7 +80,7 @@ export default async function ManageInvitationsPage({
         aria-labelledby="manage-invitations-title"
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-950" id="manage-invitations-title">
+        <h1 className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only" id="manage-invitations-title">
           Invitations
         </h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -200,7 +200,7 @@ export default async function ManageInvitationsPage({
       <header className="mb-6">
         <p className="mb-2 text-sm font-semibold text-teal-800">Accounts</p>
         <h1
-          className="text-2xl font-semibold tracking-tight text-slate-950"
+          className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only"
           id="invitations-title"
         >
           Invitations

@@ -82,7 +82,7 @@ export default async function DashboardPage() {
     return (
       <section className="mx-auto w-full max-w-3xl space-y-4">
         <header className="app-card p-5 sm:p-7">
-          <h1 className="text-2xl font-extrabold" id="dashboard-title">
+          <h1 className="sr-only text-2xl font-extrabold lg:not-sr-only" id="dashboard-title">
             Customer portal
           </h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -153,7 +153,7 @@ export default async function DashboardPage() {
   return (
     <section aria-labelledby="dashboard-title" className="app-card p-5 sm:p-7">
       <h1
-        className="text-2xl font-extrabold"
+        className="sr-only text-2xl font-extrabold lg:not-sr-only"
         id="dashboard-title"
       >
         Dashboard

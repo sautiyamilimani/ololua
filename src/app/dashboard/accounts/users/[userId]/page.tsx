@@ -81,7 +81,7 @@ export default async function StaffUserDetailsPage({
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <h1
-          className="text-2xl font-semibold tracking-tight text-slate-950"
+          className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only"
           id="staff-user-details-title"
         >
           Staff account details

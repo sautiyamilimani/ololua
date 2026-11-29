@@ -36,6 +36,11 @@ export const customerMeterBillings = pgTable(
   },
   (table) => [
     unique("customer_meter_billings_id_account_unique").on(table.id, table.customerMeterAccountId),
+    unique("customer_meter_billings_id_reading_account_unique").on(
+      table.id,
+      table.meterReadingId,
+      table.customerMeterAccountId,
+    ),
     check("customer_meter_billings_status_check", sql`${table.status} in ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED')`),
     check("customer_meter_billings_period_check", sql`${table.billingPeriodEnd} >= ${table.billingPeriodStart}`),
     check("customer_meter_billings_consumption_check", sql`${table.consumption} = ${table.currentReading} - ${table.previousReading}`),

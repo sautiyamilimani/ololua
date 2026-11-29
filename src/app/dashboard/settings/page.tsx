@@ -37,7 +37,7 @@ export default async function SettingsPage() {
   ) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-950">Settings</h1>
+        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Settings</h1>
         <p className="mt-3 text-sm text-slate-600">
           Only administrators and superadministrators can manage settings.
         </p>
@@ -62,7 +62,7 @@ export default async function SettingsPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <header className="mb-6">
           <p className="mb-2 text-sm font-semibold text-teal-800">Administration</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
+          <h1 className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only">
             Billing and SMS settings
           </h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
