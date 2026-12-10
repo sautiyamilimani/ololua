@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   auditLogs,
@@ -6,6 +6,7 @@ import {
   customerAccountCreditTransfers,
   customerMeterAccounts,
   customers,
+  meterAssignments,
   permissions,
   rolePermissions,
   roles,
@@ -17,6 +18,10 @@ import { getSessionPolicy, type SessionPolicy } from "@/lib/auth/policy";
 import { hashOpaqueToken } from "@/lib/auth/token";
 import { createOpaqueToken } from "@/lib/auth/token";
 import { centsToMoney, moneyToCents } from "./state";
+import {
+  getLegacyAccountCreditCents,
+  getMeterAssignmentCreditCents,
+} from "./credit-balance";
 import { creditEntryIdempotency } from "./credit-transfer-state";
 import {
   canFinalizeCrossCustomerTransfer,
@@ -42,6 +47,13 @@ export type InstantCreditTransferResult =
   | { kind: "invalid-transfer" };
 
 type DatabaseTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+function requireMeterAssignmentId(value: string | null): string {
+  if (value === null) {
+    throw new Error("A meter-scoped transfer is missing its meter assignments.");
+  }
+  return value;
+}
 
 async function authorizeCreditTransfer(
   transaction: DatabaseTransaction,
@@ -113,31 +125,19 @@ async function authorizeCreditTransfer(
   return { kind: "authorized" as const, actorId: actor.id, policy };
 }
 
-async function getAvailableCredit(
-  transaction: DatabaseTransaction,
-  accountId: string,
-): Promise<bigint> {
-  const result = await transaction.execute<{ balance: string }>(
-    sql`
-      SELECT COALESCE(SUM("amount"), 0)::text AS balance
-      FROM "customer_account_credit_entries"
-      WHERE "customer_meter_account_id" = ${accountId}
-    `,
-  );
-  return moneyToCents(result.rows[0]?.balance ?? "0.00") ?? BigInt(0);
-}
-
 export async function transferCreditInstantly(
   sessionToken: string,
-  fromAccountId: string,
-  toAccountId: string,
+  fromMeterAssignmentId: string,
+  toMeterAssignmentId: string,
   amount: string,
 ): Promise<InstantCreditTransferResult> {
   const transferAmount = moneyToCents(amount);
   if (transferAmount === null || transferAmount <= BigInt(0)) {
     return { kind: "invalid-transfer" };
   }
-  if (fromAccountId === toAccountId) return { kind: "same-account" };
+  if (fromMeterAssignmentId === toMeterAssignmentId) {
+    return { kind: "same-account" };
+  }
   const now = new Date();
 
   return db.transaction(async (transaction) => {
@@ -148,7 +148,33 @@ export async function transferCreditInstantly(
     );
     if (authorization.kind !== "authorized") return authorization;
 
-    const orderedAccountIds = [fromAccountId, toAccountId].sort();
+    const orderedAssignmentIds = [
+      fromMeterAssignmentId,
+      toMeterAssignmentId,
+    ].sort();
+    const assignments = await transaction
+      .select({
+        id: meterAssignments.id,
+        accountId: meterAssignments.customerMeterAccountId,
+      })
+      .from(meterAssignments)
+      .where(inArray(meterAssignments.id, orderedAssignmentIds))
+      .orderBy(meterAssignments.id)
+      .for("update");
+    const fromAssignment = assignments.find(
+      (assignment) => assignment.id === fromMeterAssignmentId,
+    );
+    const toAssignment = assignments.find(
+      (assignment) => assignment.id === toMeterAssignmentId,
+    );
+    if (!fromAssignment || !toAssignment) {
+      return { kind: "account-not-found" as const };
+    }
+
+    const orderedAccountIds = [
+      fromAssignment.accountId,
+      toAssignment.accountId,
+    ].sort();
     const accounts = await transaction
       .select({
         id: customerMeterAccounts.id,
@@ -162,10 +188,14 @@ export async function transferCreditInstantly(
       )})`)
       .orderBy(customerMeterAccounts.id)
       .for("update");
-
-    const from = accounts.find((account) => account.id === fromAccountId);
-    const to = accounts.find((account) => account.id === toAccountId);
+    const from = accounts.find(
+      (account) => account.id === fromAssignment.accountId,
+    );
+    const to = accounts.find(
+      (account) => account.id === toAssignment.accountId,
+    );
     if (!from || !to) return { kind: "account-not-found" as const };
+    if (from.id === to.id) return { kind: "same-account" as const };
     if (from.status !== "ACTIVE" || to.status !== "ACTIVE") {
       return { kind: "account-not-active" as const };
     }
@@ -173,7 +203,11 @@ export async function transferCreditInstantly(
       return { kind: "different-customers" as const };
     }
 
-    const available = await getAvailableCredit(transaction, from.id);
+    const available = await getMeterAssignmentCreditCents(
+      transaction,
+      from.id,
+      fromAssignment.id,
+    );
     if (available < transferAmount) {
       return { kind: "insufficient-credit" as const };
     }
@@ -183,6 +217,9 @@ export async function transferCreditInstantly(
       .values({
         fromAccountId: from.id,
         toAccountId: to.id,
+        creditScope: "METER_ASSIGNMENT",
+        fromMeterAssignmentId: fromAssignment.id,
+        toMeterAssignmentId: toAssignment.id,
         amount: centsToMoney(transferAmount),
         status: "CONFIRMED",
         senderApprovedAt: now,
@@ -192,11 +229,20 @@ export async function transferCreditInstantly(
         createdAt: now,
         updatedAt: now,
       })
-      .returning({ id: customerAccountCreditTransfers.id });
+      .returning({
+        id: customerAccountCreditTransfers.id,
+        creditScope: customerAccountCreditTransfers.creditScope,
+        fromMeterAssignmentId:
+          customerAccountCreditTransfers.fromMeterAssignmentId,
+        toMeterAssignmentId:
+          customerAccountCreditTransfers.toMeterAssignmentId,
+      });
 
     await transaction.insert(customerAccountCreditEntries).values([
       {
         customerMeterAccountId: from.id,
+        creditScope: transfer.creditScope,
+        meterAssignmentId: transfer.fromMeterAssignmentId,
         entryType: "TRANSFER_OUT",
         amount: `-${centsToMoney(transferAmount)}`,
         transferId: transfer.id,
@@ -206,6 +252,8 @@ export async function transferCreditInstantly(
       },
       {
         customerMeterAccountId: to.id,
+        creditScope: transfer.creditScope,
+        meterAssignmentId: transfer.toMeterAssignmentId,
         entryType: "TRANSFER_IN",
         amount: centsToMoney(transferAmount),
         transferId: transfer.id,
@@ -225,6 +273,8 @@ export async function transferCreditInstantly(
         status: "CONFIRMED",
         fromAccountId: from.id,
         toAccountId: to.id,
+        fromMeterAssignmentId: fromAssignment.id,
+        toMeterAssignmentId: toAssignment.id,
         amount: centsToMoney(transferAmount),
       },
       createdAt: now,
@@ -260,22 +310,50 @@ export type RequestCrossCustomerTransferResult =
 
 export async function requestCrossCustomerTransfer(
   sessionToken: string,
-  fromAccountId: string,
-  toAccountId: string,
+  fromMeterAssignmentId: string,
+  toMeterAssignmentId: string,
   amount: string,
 ): Promise<RequestCrossCustomerTransferResult> {
   const transferAmount = moneyToCents(amount);
   if (transferAmount === null || transferAmount <= BigInt(0)) {
     return { kind: "invalid-transfer" };
   }
-  if (fromAccountId === toAccountId) return { kind: "invalid-transfer" };
+  if (fromMeterAssignmentId === toMeterAssignmentId) {
+    return { kind: "invalid-transfer" };
+  }
   const now = new Date();
 
   return db.transaction(async (transaction) => {
     const authorization = await authorizeCreditTransfer(transaction, sessionToken, now);
     if (authorization.kind !== "authorized") return authorization;
 
-    const orderedAccountIds = [fromAccountId, toAccountId].sort();
+    const orderedAssignmentIds = [
+      fromMeterAssignmentId,
+      toMeterAssignmentId,
+    ].sort();
+    const assignments = await transaction
+      .select({
+        id: meterAssignments.id,
+        accountId: meterAssignments.customerMeterAccountId,
+      })
+      .from(meterAssignments)
+      .where(inArray(meterAssignments.id, orderedAssignmentIds))
+      .orderBy(meterAssignments.id)
+      .for("update");
+    const fromAssignment = assignments.find(
+      (assignment) => assignment.id === fromMeterAssignmentId,
+    );
+    const toAssignment = assignments.find(
+      (assignment) => assignment.id === toMeterAssignmentId,
+    );
+    if (!fromAssignment || !toAssignment) {
+      return { kind: "account-not-found" as const };
+    }
+
+    const orderedAccountIds = [
+      fromAssignment.accountId,
+      toAssignment.accountId,
+    ].sort();
     const accounts = await transaction
       .select({
         id: customerMeterAccounts.id,
@@ -289,9 +367,14 @@ export async function requestCrossCustomerTransfer(
       )})`)
       .orderBy(customerMeterAccounts.id)
       .for("update");
-    const from = accounts.find((account) => account.id === fromAccountId);
-    const to = accounts.find((account) => account.id === toAccountId);
+    const from = accounts.find(
+      (account) => account.id === fromAssignment.accountId,
+    );
+    const to = accounts.find(
+      (account) => account.id === toAssignment.accountId,
+    );
     if (!from || !to) return { kind: "account-not-found" as const };
+    if (from.id === to.id) return { kind: "same-customer" as const };
     if (from.status !== "ACTIVE" || to.status !== "ACTIVE") {
       return { kind: "account-not-active" as const };
     }
@@ -299,7 +382,11 @@ export async function requestCrossCustomerTransfer(
       return { kind: "same-customer" as const };
     }
 
-    const available = await getAvailableCredit(transaction, from.id);
+    const available = await getMeterAssignmentCreditCents(
+      transaction,
+      from.id,
+      fromAssignment.id,
+    );
     if (available < transferAmount) {
       return { kind: "insufficient-credit" as const };
     }
@@ -325,6 +412,9 @@ export async function requestCrossCustomerTransfer(
       .values({
         fromAccountId: from.id,
         toAccountId: to.id,
+        creditScope: "METER_ASSIGNMENT",
+        fromMeterAssignmentId: fromAssignment.id,
+        toMeterAssignmentId: toAssignment.id,
         amount: centsToMoney(transferAmount),
         status: "PENDING",
         senderTokenHash: hashOpaqueToken(senderToken),
@@ -390,6 +480,9 @@ export async function confirmCrossCustomerTransfer(
         id: customerAccountCreditTransfers.id,
         fromAccountId: customerAccountCreditTransfers.fromAccountId,
         toAccountId: customerAccountCreditTransfers.toAccountId,
+        creditScope: customerAccountCreditTransfers.creditScope,
+        fromMeterAssignmentId: customerAccountCreditTransfers.fromMeterAssignmentId,
+        toMeterAssignmentId: customerAccountCreditTransfers.toMeterAssignmentId,
         amount: customerAccountCreditTransfers.amount,
         status: customerAccountCreditTransfers.status,
         senderTokenHash: customerAccountCreditTransfers.senderTokenHash,
@@ -458,6 +551,39 @@ export async function confirmCrossCustomerTransfer(
       };
     }
 
+    if (transfer.creditScope === "METER_ASSIGNMENT") {
+      const assignmentIds = [
+        requireMeterAssignmentId(transfer.fromMeterAssignmentId),
+        requireMeterAssignmentId(transfer.toMeterAssignmentId),
+      ].sort();
+      const assignments = await transaction
+        .select({
+          id: meterAssignments.id,
+          accountId: meterAssignments.customerMeterAccountId,
+        })
+        .from(meterAssignments)
+        .where(inArray(meterAssignments.id, assignmentIds))
+        .orderBy(meterAssignments.id)
+        .for("update");
+      if (
+        assignments.length !== 2 ||
+        !assignments.some(
+          (assignment) =>
+            assignment.id === transfer.fromMeterAssignmentId &&
+            assignment.accountId === transfer.fromAccountId,
+        ) ||
+        !assignments.some(
+          (assignment) =>
+            assignment.id === transfer.toMeterAssignmentId &&
+            assignment.accountId === transfer.toAccountId,
+        )
+      ) {
+        throw new Error("A meter-scoped transfer has inconsistent assignments.");
+      }
+    } else if (transfer.creditScope !== "ACCOUNT_LEGACY") {
+      throw new Error("A credit transfer has an unsupported scope.");
+    }
+
     const accountIds = [transfer.fromAccountId, transfer.toAccountId].sort();
     const accounts = await transaction
       .select({
@@ -494,7 +620,14 @@ export async function confirmCrossCustomerTransfer(
     if (transferAmount === null) {
       return { kind: "insufficient-credit" as const };
     }
-    const available = await getAvailableCredit(transaction, from.id);
+    const available =
+      transfer.creditScope === "METER_ASSIGNMENT"
+        ? await getMeterAssignmentCreditCents(
+            transaction,
+            from.id,
+            requireMeterAssignmentId(transfer.fromMeterAssignmentId),
+          )
+        : await getLegacyAccountCreditCents(transaction, from.id);
     if (available < transferAmount) {
       await transaction
         .update(customerAccountCreditTransfers)
@@ -506,6 +639,8 @@ export async function confirmCrossCustomerTransfer(
     await transaction.insert(customerAccountCreditEntries).values([
       {
         customerMeterAccountId: from.id,
+        creditScope: transfer.creditScope,
+        meterAssignmentId: transfer.fromMeterAssignmentId,
         entryType: "TRANSFER_OUT",
         amount: `-${centsToMoney(transferAmount)}`,
         transferId: transfer.id,
@@ -514,6 +649,8 @@ export async function confirmCrossCustomerTransfer(
       },
       {
         customerMeterAccountId: to.id,
+        creditScope: transfer.creditScope,
+        meterAssignmentId: transfer.toMeterAssignmentId,
         entryType: "TRANSFER_IN",
         amount: centsToMoney(transferAmount),
         transferId: transfer.id,

@@ -70,7 +70,10 @@ export default async function NewCustomerPage() {
           Customer numbers and active status are assigned automatically.
         </p>
       </header>
-      <CustomerCreateForm canInviteCustomers={canInviteCustomers} />
+      <CustomerCreateForm
+        canInviteCustomers={canInviteCustomers}
+        redirectOnSuccess
+      />
       </div>
     </section>
   );

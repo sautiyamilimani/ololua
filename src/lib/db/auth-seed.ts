@@ -11,6 +11,7 @@ const roleSeeds = [
   { roleKey: "superadmin", displayName: "Superadministrator", isSystemRole: true },
   { roleKey: "billing_officer", displayName: "Billing Officer", isSystemRole: false },
   { roleKey: "meter_reader", displayName: "Meter Reader", isSystemRole: false },
+  { roleKey: "director", displayName: "Director", isSystemRole: false },
 ] as const;
 
 const permissionSeeds = [
@@ -83,6 +84,8 @@ export async function seedAuthenticationReferenceData(
       { roleId: roleFor("admin"), permissionId: permissionFor("readings.correct") },
       { roleId: roleFor("superadmin"), permissionId: permissionFor("readings.correct") },
       { roleId: roleFor("admin"), permissionId: permissionFor("payments.record") },
+      { roleId: roleFor("superadmin"), permissionId: permissionFor("payments.record") },
+      { roleId: roleFor("director"), permissionId: permissionFor("payments.record") },
     ])
     .onConflictDoNothing();
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "customer_meter_payments" ALTER COLUMN "paid_at" DROP NOT NULL;

@@ -1,6 +1,7 @@
 "use client";
 
-import type { ChangeEvent } from "react";
+import Link from "next/link";
+import { MaterialIcon } from "@/components/ui/material-icon";
 
 type MeterReadingsFilterProps = {
   searchTerm: string;
@@ -13,51 +14,69 @@ export function MeterReadingsFilter({
   unusualOnly,
   assignmentId,
 }: MeterReadingsFilterProps) {
-  const submitOnChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    event.currentTarget.form?.requestSubmit();
+  const filterHref = (nextUnusualOnly: boolean) => {
+    const query = new URLSearchParams();
+    if (searchTerm) query.set("q", searchTerm);
+    if (assignmentId) query.set("assignmentId", assignmentId);
+    if (nextUnusualOnly) query.set("unusual", "1");
+    const serialized = query.toString();
+    return `/dashboard/meter-readings${serialized ? `?${serialized}` : ""}`;
   };
 
   return (
-    <form action="/dashboard/meter-readings" className="space-y-3" method="get">
+    <div className="space-y-3">
+      <form action="/dashboard/meter-readings" className="flex flex-col gap-2 sm:flex-row" method="get">
       {assignmentId ? (
         <input name="assignmentId" type="hidden" value={assignmentId} />
       ) : null}
-      <div className="flex flex-col gap-3 sm:flex-row">
         <label className="sr-only" htmlFor="readings-search">
-          Search meter serial, customer, account, or invoice number
+          Search customer, location, meter, account, or invoice
         </label>
-        <input
-          autoComplete="off"
-          className="block min-h-[50px] w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)] sm:text-sm"
-          defaultValue={searchTerm}
-          id="readings-search"
-          maxLength={100}
-          name="q"
-          placeholder="Search serial, customer, account, or invoice"
-          type="search"
-        />
-        <div className="flex gap-2">
-          <label className="sr-only" htmlFor="readings-unusual-filter">
-            Consumption filter
-          </label>
-          <select
-            className="min-h-[50px] flex-1 rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--ink)] sm:w-44"
-            defaultValue={unusualOnly ? "1" : "all"}
-            id="readings-unusual-filter"
-            name="unusual"
-            onChange={submitOnChange}
-          >
-            <option value="all">All readings</option>
-            <option value="1">Zero consumption (0 m³)</option>
-          </select>
+        <div className="relative min-w-0 flex-1">
+          <MaterialIcon
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+            name="search"
+            size={20}
+          />
+          <input
+            autoComplete="off"
+            className="m3-search-input block min-h-11 w-full py-2.5 pl-12 pr-14 text-base outline-none placeholder:text-[var(--muted)] sm:text-sm"
+            defaultValue={searchTerm}
+            id="readings-search"
+            maxLength={100}
+            name="q"
+            placeholder="Customer, location, meter, account, or invoice"
+            type="search"
+          />
+          {unusualOnly ? <input name="unusual" type="hidden" value="1" /> : null}
           <button
-            className="native-press min-h-[50px] shrink-0 rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--tint)]"
+            aria-label="Search meter readings"
+            className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-[#c5e7ff] text-[#001e2c]"
             type="submit"
           >
-            Filter
+            <MaterialIcon name="search" size={18} />
           </button>
         </div>
+      </form>
+      <div aria-label="Filter meter readings" className="m3-filter-chip-row flex flex-wrap gap-2">
+        {[
+          { unusual: false, label: "All" },
+          { unusual: true, label: "0 m³" },
+        ].map((option) => (
+          <Link
+            aria-current={unusualOnly === option.unusual ? "page" : undefined}
+            className={`m3-filter-chip inline-flex min-h-9 items-center px-4 text-sm font-semibold transition hover:bg-[var(--surface-container-high)] ${
+              unusualOnly === option.unusual
+                ? "bg-[#c5e7ff] text-[#001e2c]"
+                : "text-[var(--ink)]"
+            }`}
+            href={filterHref(option.unusual)}
+            key={option.label}
+          >
+            {option.label}
+          </Link>
+        ))}
       </div>
-    </form>
+    </div>
   );
 }

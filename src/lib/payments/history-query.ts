@@ -1,4 +1,14 @@
-import { and, count, desc, eq, inArray, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   customerMeterAccounts,
@@ -23,13 +33,14 @@ export type PaymentHistoryItem = {
   amount: string;
   paymentMethod: string;
   status: string;
-  paidAt: Date;
+  paidAt: Date | null;
   externalReference: string | null;
 };
 
 type PaymentHistoryScope = {
   customerIds?: readonly string[];
   status?: PaymentHistoryStatus;
+  search?: string;
 };
 
 function getScopeCondition(
@@ -43,6 +54,18 @@ function getScopeCondition(
   }
   if (scope.status) {
     conditions.push(eq(customerMeterPayments.status, scope.status));
+  }
+  const searchTerm = scope.search?.trim().slice(0, 100) ?? "";
+  if (searchTerm) {
+    const escapedSearch = searchTerm.replace(/[\\%_]/gu, "\\$&");
+    const searchCondition = or(
+      ilike(customerMeterPayments.receiptNumber, `%${escapedSearch}%`),
+      ilike(customers.fullName, `%${escapedSearch}%`),
+      ilike(customers.customerNumber, `%${escapedSearch}%`),
+      ilike(customerMeterAccounts.accountNumber, `%${escapedSearch}%`),
+      ilike(customerMeterPayments.externalReference, `%${escapedSearch}%`),
+    );
+    if (searchCondition) conditions.push(searchCondition);
   }
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
@@ -79,6 +102,7 @@ export async function countPaymentHistory(
 export async function listPaymentHistory({
   customerIds,
   status,
+  search,
   page,
 }: PaymentHistoryScope & {
   page: number;
@@ -93,7 +117,7 @@ export async function listPaymentHistory({
     throw new Error("Payment history page offset is outside the safe range.");
   }
 
-  const scope = { customerIds, status };
+  const scope = { customerIds, status, search };
   const condition = getScopeCondition(scope);
   const query = db
     .select({
@@ -124,7 +148,10 @@ export async function listPaymentHistory({
   const baseQuery = condition ? query.where(condition) : query;
 
   return baseQuery
-    .orderBy(desc(customerMeterPayments.paidAt), desc(customerMeterPayments.id))
+    .orderBy(
+      desc(sql`coalesce(${customerMeterPayments.paidAt}, ${customerMeterPayments.createdAt})`),
+      desc(customerMeterPayments.id),
+    )
     .limit(PAYMENT_HISTORY_PAGE_SIZE)
     .offset(offset);
 }

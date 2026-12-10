@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { OptionalNoteDisclosure } from "@/components/ui/optional-note-disclosure";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,7 +22,7 @@ export function CustomerEditControl({
   customerType: "individual" | "business";
   fullName: string;
   phone: string;
-  email: string;
+  email: string | null;
   notes: string | null;
   status: "active" | "inactive";
 }) {
@@ -51,7 +52,7 @@ export function CustomerEditControl({
           customerType: String(form.get("customerType") ?? ""),
           fullName: String(form.get("fullName") ?? ""),
           phone: String(form.get("phone") ?? ""),
-          email: String(form.get("email") ?? ""),
+          email: String(form.get("email") ?? "").trim() || null,
           notes: String(form.get("notes") ?? "").trim() || null,
           status: String(form.get("status") ?? ""),
         }),
@@ -78,7 +79,8 @@ export function CustomerEditControl({
         return;
       }
 
-      const emailChanged = email.toLowerCase() !==
+      const emailChanged =
+        (email?.toLowerCase() ?? "") !==
         String(form.get("email") ?? "").trim().toLowerCase();
       const data =
         isRecord(payload) && isRecord(payload.data) ? payload.data : null;
@@ -140,15 +142,17 @@ export function CustomerEditControl({
         </div>
         <div className="sm:col-span-2">
           <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="email">
-            Email address
+            Email address (optional)
           </label>
-          <input className={fieldClass} defaultValue={email} id="email" maxLength={254} name="email" type="email" required />
+          <input className={fieldClass} defaultValue={email ?? ""} id="email" maxLength={254} name="email" type="email" />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="notes">
-            Notes
-          </label>
-          <textarea className="block min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5" defaultValue={notes ?? ""} id="notes" name="notes" />
+          <OptionalNoteDisclosure>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="notes">
+              Note
+            </label>
+            <textarea className="block min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5" defaultValue={notes ?? ""} id="notes" name="notes" />
+          </OptionalNoteDisclosure>
         </div>
       </div>
       <button

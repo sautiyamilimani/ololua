@@ -246,6 +246,41 @@
       "when": 1795959950819,
       "tag": "0034_hard_vapor",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796421589858,
+      "tag": "0035_broad_turbo",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796428491478,
+      "tag": "0036_closed_mimic",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796435469815,
+      "tag": "0037_rich_leo",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796845260746,
+      "tag": "0038_eminent_the_hand",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796849472628,
+      "tag": "0039_nosy_nextwave",
+      "breakpoints": true
     }
   ]
 }

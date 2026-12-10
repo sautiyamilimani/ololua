@@ -33,6 +33,7 @@ export async function getCustomerAccountBalanceCents(
         SELECT SUM(c.amount)
         FROM customer_account_credit_entries c
         WHERE c.customer_meter_account_id = ${accountId}
+          AND c.entry_type <> 'ALLOCATION'
           AND (
             c.entry_type <> 'METER_READING_ADJUSTMENT'
             OR EXISTS (

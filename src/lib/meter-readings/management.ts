@@ -2,6 +2,7 @@ import { and, desc, eq, gt, gte, lt, lte, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   auditLogs,
+  customerAccountCreditEntries,
   customerMeterAccounts,
   customerMeterBillings,
   meterAssignments,
@@ -22,6 +23,9 @@ import { hashOpaqueToken } from "@/lib/auth/token";
 import type { SubmitMeterReadingInput } from "./input";
 import { getNairobiMonthWindow, getReadingConsumption } from "./state";
 import { addCalendarDays, calculateBillingAmount, formatUtcDate } from "../meter-billings/state";
+import { getMeterAssignmentCreditCents } from "../payments/credit-balance";
+import { centsToMoney, moneyToCents } from "../payments/state";
+import { getStoredInvoiceStatus } from "../payments/invoice-settlement";
 
 export type SubmitMeterReadingResult =
   | {
@@ -304,6 +308,24 @@ export async function submitMeterReading(
       if (totalAmount === null) {
         throw new Error("Failed to calculate invoice amount.");
       }
+      const invoiceAmountCents = moneyToCents(totalAmount);
+      if (invoiceAmountCents === null) {
+        throw new Error("Calculated invoice amount is invalid.");
+      }
+      const availableCreditCents = await getMeterAssignmentCreditCents(
+        transaction,
+        assignment.accountId,
+        assignment.id,
+      );
+      const creditAppliedCents =
+        availableCreditCents < invoiceAmountCents
+          ? availableCreditCents
+          : invoiceAmountCents;
+      const outstandingCents = invoiceAmountCents - creditAppliedCents;
+      const invoiceStatus = getStoredInvoiceStatus(
+        outstandingCents,
+        creditAppliedCents,
+      );
       const dueDate = addCalendarDays(now, dueDays);
 
       const sequenceResult = await transaction.execute<{ next_value: string }>(
@@ -333,11 +355,26 @@ export async function submitMeterReading(
           totalAmount,
           issuedAt: now,
           dueDate: formatUtcDate(dueDate),
-          status: "UNPAID",
+          status: invoiceStatus,
           createdAt: now,
           updatedAt: now,
         })
         .returning({ id: customerMeterBillings.id });
+
+      if (creditAppliedCents > BigInt(0)) {
+        await transaction.insert(customerAccountCreditEntries).values({
+          customerMeterAccountId: assignment.accountId,
+          creditScope: "METER_ASSIGNMENT",
+          entryType: "ALLOCATION",
+          amount: `-${centsToMoney(creditAppliedCents)}`,
+          meterAssignmentId: assignment.id,
+          meterReadingId: reading.id,
+          billingId: billing.id,
+          idempotencyKey: `invoice-credit-allocation:${billing.id}`,
+          createdBy: authorization.actorId,
+          createdAt: now,
+        });
+      }
 
       await transaction.insert(auditLogs).values({
         actorUserId: authorization.actorId,
@@ -355,6 +392,8 @@ export async function submitMeterReading(
           invoiceNumber,
           tariffRate: tariff.rate,
           totalAmount,
+          creditApplied: centsToMoney(creditAppliedCents),
+          status: invoiceStatus,
           dueDate: formatUtcDate(dueDate),
         },
         metadata: null,

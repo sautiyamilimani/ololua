@@ -25,7 +25,7 @@ export const customers = pgTable(
     customerType: varchar("customer_type", { length: 20 }).notNull(),
     fullName: varchar("full_name", { length: 150 }).notNull(),
     phone: varchar("phone", { length: 20 }).notNull(),
-    email: varchar("email", { length: 254 }).notNull(),
+    email: varchar("email", { length: 254 }),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     status: varchar("status", { length: 20 }).notNull(),
     isTrashed: boolean("is_trashed").notNull().default(false),

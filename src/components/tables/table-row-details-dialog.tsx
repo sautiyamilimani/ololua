@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { MaterialIcon } from "@/components/ui/material-icon";
 
 export type TableRowDetail = {
   label: string;
@@ -38,7 +39,7 @@ export function TableRowDetailsDialog({
     <>
       <button
         aria-label={triggerLabel}
-        className="inline-flex size-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition hover:border-teal-700 hover:bg-teal-50 hover:text-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+        className="native-press inline-flex size-10 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)] transition hover:bg-[var(--surface-container-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)]"
         onClick={() => {
           dialogRef.current?.showModal();
           if (closeOnViewportChange) {
@@ -50,19 +51,7 @@ export function TableRowDetailsDialog({
         title={triggerLabel}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.8"
-          viewBox="0 0 24 24"
-        >
-          <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
-          <circle cx="12" cy="12" r="2.5" />
-        </svg>
+        <MaterialIcon name="info" size={20} />
       </button>
       <dialog
         aria-labelledby={titleId}
@@ -81,9 +70,9 @@ export function TableRowDetailsDialog({
         ref={dialogRef}
       >
         <div className="p-5 sm:p-7">
-          <header className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+          <header className="flex items-start justify-between gap-4 pb-4">
             <h2
-              className="text-xl font-bold tracking-tight text-slate-950"
+              className="text-xl font-bold tracking-tight text-[var(--ink)]"
               id={titleId}
             >
               {title}
@@ -91,41 +80,30 @@ export function TableRowDetailsDialog({
             <button
               autoFocus
               aria-label="Close details"
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              className="native-press inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)] transition hover:bg-[var(--surface-container-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)]"
               onClick={() => dialogRef.current?.close()}
               type="button"
             >
-              <svg
-                aria-hidden="true"
-                className="size-5"
-                fill="none"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.8"
-                viewBox="0 0 24 24"
-              >
-                <path d="m6 6 12 12M18 6 6 18" />
-              </svg>
+              <MaterialIcon name="close" size={20} />
             </button>
           </header>
-          <dl className="mt-4 divide-y divide-slate-100">
+          <dl className="mt-3 space-y-2">
             {details.map((detail) => (
               <div
                 className={
                   usesSpaceBetweenRows
-                    ? "flex items-baseline justify-between gap-x-4 gap-y-1 py-2"
-                    : "grid gap-1 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4"
+                    ? "flex items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-[var(--surface-container)] px-3 py-2"
+                    : "grid gap-1 rounded-xl bg-[var(--surface-container)] px-3 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4"
                 }
                 key={detail.label}
               >
                 <dt
-                  className={`text-sm font-medium text-slate-500${usesSpaceBetweenRows ? " shrink-0" : ""}`}
+                  className={`text-sm font-semibold text-[var(--muted)]${usesSpaceBetweenRows ? " shrink-0" : ""}`}
                 >
                   {detail.label}
                 </dt>
                 <dd
-                  className={`break-words text-sm text-slate-900${usesSpaceBetweenRows ? " min-w-0 text-right" : ""}`}
+                  className={`break-words text-sm text-[var(--ink)]${usesSpaceBetweenRows ? " min-w-0 text-right" : ""}`}
                 >
                   {detail.value}
                 </dd>

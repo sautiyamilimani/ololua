@@ -372,11 +372,13 @@ customer_meter_payments [icon: credit-card, color: "#15803d"] {
   id uuid pk
   receipt_number varchar(40) "unique not null"
   external_reference varchar(100) "unique, nullable: M-Pesa code, bank ref"
+  idempotency_key varchar(100) "unique, nullable for historical payments; required for new payments"
   customer_meter_account_id uuid fk
+  requested_billing_id uuid fk "nullable; invoice targeted by a pending STK attempt, retained for audit"
   amount numeric(12,2) "not null"
   payment_method varchar(30) "not null: cash | mpesa | bank | other"
   status varchar(20) "not null, default COMPLETED: PENDING | COMPLETED | FAILED | REVERSED"
-  paid_at timestamptz "not null"
+  paid_at timestamptz "nullable; null until an STK payment is confirmed"
   recorded_by uuid fk "staff member for manual entry, null for automated"
   payer_phone varchar(20) "for STK push (later)"
   checkout_request_id varchar(100) "unique, nullable, for STK push (later)"
@@ -515,6 +517,7 @@ users.id < customer_meter_billings.cancelled_by
 
 // PAYMENTS
 customer_meter_accounts.id < customer_meter_payments.customer_meter_account_id
+customer_meter_billings.id < customer_meter_payments.requested_billing_id
 users.id < customer_meter_payments.recorded_by
 users.id < customer_meter_payments.reversed_by
 
@@ -584,6 +587,9 @@ users.id < settings.updated_by
 
 // PAYMENTS
 // - UNIQUE (id, customer_meter_account_id) on customer_meter_payments
+// - FOREIGN KEY (requested_billing_id, customer_meter_account_id)
+//     REFERENCES customer_meter_billings (id, customer_meter_account_id), ON DELETE RESTRICT
+//   stores the invoice targeted by an STK request; actual allocation remains in customer_meter_payment_allocations
 // - allocations: FOREIGN KEY (payment_id, customer_meter_account_id)
 //     REFERENCES customer_meter_payments (id, customer_meter_account_id)
 // - allocations: FOREIGN KEY (billing_id, customer_meter_account_id)
@@ -666,3 +672,5 @@ users.id < settings.updated_by
 // 45. Available meter-assignment credit is automatically allocated to that assignment's next invoice in the invoice-recording transaction; the invoice balance is updated immediately.
 // 46. Credit allocation is represented by a negative ALLOCATION ledger entry linked to the invoice and its meter reading, not a new payment method.
 // 47. New credit transfers identify source and destination meter assignments; transfer approval and expiry rules still apply.
+// 48. New manual payments persist a unique idempotency key; only Admin, Superadmin, and Director may record payments.
+// 49. A pending STK payment retains its target invoice on the payment row; only a provider-confirmed completed payment is allocated.

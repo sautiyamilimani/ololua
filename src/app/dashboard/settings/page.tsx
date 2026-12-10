@@ -36,9 +36,9 @@ export default async function SettingsPage() {
     !session.canManageStaffAccounts
   ) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="app-card p-6">
         <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Settings</h1>
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="mt-3 text-sm text-[var(--muted)]">
           Only administrators and superadministrators can manage settings.
         </p>
       </section>
@@ -59,14 +59,14 @@ export default async function SettingsPage() {
           { label: "Settings" },
         ]}
       />
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="app-card p-5 sm:p-7">
         <header className="mb-6">
-          <p className="mb-2 text-sm font-semibold text-teal-800">Administration</p>
+          <p className="mb-2 text-sm font-semibold text-[var(--blue)]">Administration</p>
           <h1 className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only">
             Billing and SMS settings
           </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            Edit billing and customer notification wording. SMS delivery is not enabled yet.
+          <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
+            Billing and notification templates. SMS delivery is not enabled.
           </p>
         </header>
         <SmsTemplateForm

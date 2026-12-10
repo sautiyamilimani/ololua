@@ -7,7 +7,7 @@ export type CreateCustomerInput = {
   customerType: CustomerType;
   fullName: string;
   phone: string;
-  email: string;
+  email: string | null;
   notes: string | null;
 };
 
@@ -15,7 +15,7 @@ export type UpdateCustomerInput = {
   customerType?: CustomerType;
   fullName?: string;
   phone?: string;
-  email?: string;
+  email?: string | null;
   notes?: string | null;
   status?: CustomerStatus;
 };
@@ -79,9 +79,26 @@ function parseOptionalText(
   return { valid: true, value: value.trim() };
 }
 
-function parseEmail(value: unknown): string | null {
-  const email = parseRequiredText(value, 254)?.toLowerCase();
-  return email && EMAIL_PATTERN.test(email) ? email : null;
+function parseOptionalEmail(
+  value: unknown,
+): { valid: true; value: string | null } | { valid: false } {
+  if (value === undefined || value === null) {
+    return { valid: true, value: null };
+  }
+
+  if (typeof value !== "string") {
+    return { valid: false };
+  }
+
+  const email = value.trim();
+  if (email.length === 0) {
+    return { valid: true, value: null };
+  }
+
+  const normalizedEmail = email.toLowerCase();
+  return normalizedEmail.length <= 254 && EMAIL_PATTERN.test(normalizedEmail)
+    ? { valid: true, value: normalizedEmail }
+    : { valid: false };
 }
 
 export function parseCreateCustomerInput(
@@ -94,7 +111,7 @@ export function parseCreateCustomerInput(
   const customerType = parseCustomerType(value.customerType);
   const fullName = parseRequiredText(value.fullName, 150);
   const phone = parseRequiredText(value.phone, 20);
-  const email = parseEmail(value.email);
+  const email = parseOptionalEmail(value.email);
   const notes =
     value.notes === undefined
       ? { valid: true as const, value: null }
@@ -104,7 +121,7 @@ export function parseCreateCustomerInput(
     !customerType ||
     !fullName ||
     !phone ||
-    !email ||
+    !email.valid ||
     !notes.valid
   ) {
     return null;
@@ -114,7 +131,7 @@ export function parseCreateCustomerInput(
     customerType,
     fullName,
     phone,
-    email,
+    email: email.value,
     notes: notes.value,
   };
 }
@@ -157,11 +174,11 @@ export function parseUpdateCustomerInput(
   }
 
   if ("email" in value) {
-    const email = parseEmail(value.email);
-    if (!email) {
+    const email = parseOptionalEmail(value.email);
+    if (!email.valid) {
       return null;
     }
-    input.email = email;
+    input.email = email.value;
   }
 
   for (const field of ["notes"] as const) {

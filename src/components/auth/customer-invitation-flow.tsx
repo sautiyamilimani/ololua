@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { StepProgress } from "@/components/step-progress";
 import { useNotifications } from "@/components/notifications/notification-provider";
 
@@ -41,9 +42,9 @@ function getErrorMessage(code: string | null): string {
     return "Your session has expired. Sign in again.";
   }
   if (code === "INTERNAL_ERROR") {
-    return "The request could not be completed. Check Invitations before retrying.";
+    return "The request could not be completed. Check the Customers list before retrying.";
   }
-  return "We could not create the invitation. Check Invitations before retrying.";
+  return "We could not create the invitation. Check the Customers list before retrying.";
 }
 
 async function readPayload(response: Response): Promise<unknown> {
@@ -63,6 +64,7 @@ export function CustomerInvitationFlow({
   initialCustomerId?: string;
   autoStart?: boolean;
 }) {
+  const router = useRouter();
   const notifications = useNotifications();
   const [customerId, setCustomerId] = useState(initialCustomerId ?? "");
   const [step, setStep] = useState<InvitationStep>("select");
@@ -96,7 +98,7 @@ export function CustomerInvitationFlow({
       });
     } catch {
       notifications.error(
-        "We could not confirm whether the invitation was created. Check Invitations before retrying.",
+        "We could not confirm whether the invitation was created. Check the Customers list before retrying.",
         true,
       );
       return;
@@ -116,7 +118,7 @@ export function CustomerInvitationFlow({
       typeof payload.data.emailSendingEnabled !== "boolean"
     ) {
       notifications.error(
-        "The invitation may have been created, but the response was incomplete. Check Invitations before retrying.",
+        "The invitation may have been created, but the response was incomplete. Check the Customers list before retrying.",
       );
       setStep("complete");
       return;
@@ -130,7 +132,8 @@ export function CustomerInvitationFlow({
         ? "The invitation is pending customer acceptance. The invitation email is handled by the standard invitation delivery flow; the customer verifies the email when they accept it."
         : "The pending invitation was created, but automatic email delivery is disabled. The message remains queued until delivery is enabled.",
     );
-  }, [notifications]);
+    router.refresh();
+  }, [notifications, router]);
 
   const beginInvitation = useCallback(async (
     targetCustomerId: string,
@@ -190,12 +193,12 @@ export function CustomerInvitationFlow({
               Customer
             </label>
             {initialCustomerId && selectedCustomer ? (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+              <p className="rounded-[14px] border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-sm text-[var(--ink)]">
                 {selectedCustomer.fullName} — {selectedCustomer.customerNumber} — {selectedCustomer.email}
               </p>
             ) : (
               <select
-                className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 shadow-sm outline-none transition focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+                className="block min-h-12 w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--ink)] shadow-sm outline-none transition focus:border-[var(--blue)] focus:ring-4 focus:ring-[var(--blue)]/15"
                 id="customerInvitationId"
                 onChange={(event) => setCustomerId(event.currentTarget.value)}
                 required
@@ -215,7 +218,7 @@ export function CustomerInvitationFlow({
             their email and sets a password from the invitation link.
           </p>
           <button
-            className="min-h-11 w-full rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
+            className="native-press min-h-12 w-full rounded-full bg-[var(--blue)] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={busy || !customerId}
             type="submit"
           >
@@ -237,13 +240,7 @@ export function CustomerInvitationFlow({
           )}
           <div className="flex flex-wrap gap-3 text-sm font-semibold">
             <a
-              className="text-teal-800 underline underline-offset-2 hover:text-teal-950"
-              href="/dashboard/accounts/invitations?tab=manage"
-            >
-              Review invitations
-            </a>
-            <a
-              className="text-teal-800 underline underline-offset-2 hover:text-teal-950"
+              className="text-[var(--blue)] underline underline-offset-2 hover:text-[var(--ink)]"
               href={`/dashboard/accounts/customers/${selectedCustomer.id}`}
             >
               View customer

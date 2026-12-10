@@ -4,6 +4,8 @@ import {
   customerAccountCreditEntries,
   customerMeterAccounts,
   customerMeterBillings,
+  customerMeterPayments,
+  customerMeterPaymentStatusChecks,
   customerMeterPaymentAllocations,
   customers,
   meterAssignments,
@@ -34,6 +36,11 @@ export type InvoiceRegisterItem = {
   id: string;
   invoiceNumber: string;
   customerName: string;
+  customerPhone?: string | null;
+  stkPaymentId?: string | null;
+  stkPaymentStatus?: string | null;
+  stkPaymentCanBeQueried?: boolean;
+  stkPaymentFailureMessage?: string | null;
   customerNumber: string;
   accountNumber: string;
   meterSerialNumber: string;
@@ -68,7 +75,46 @@ export type ListInvoiceRegisterOptions = {
   sort?: InvoiceRegisterSortKey;
   direction?: InvoiceRegisterSortDirection;
   limit?: number;
+  includeCustomerPhone?: boolean;
+  includeStkPaymentStatus?: boolean;
 };
+
+function getLatestStkPaymentSelect() {
+  const latestPayment = sql`
+    SELECT ${customerMeterPayments.id}
+    FROM ${customerMeterPayments}
+    WHERE ${customerMeterPayments.requestedBillingId} = ${customerMeterBillings.id}
+      AND ${customerMeterPayments.paymentMethod} = 'mpesa'
+    ORDER BY ${customerMeterPayments.createdAt} DESC, ${customerMeterPayments.id} DESC
+    LIMIT 1
+  `;
+
+  return {
+    stkPaymentId: sql<string | null>`(${latestPayment})`,
+    stkPaymentStatus: sql<string | null>`(
+      SELECT ${customerMeterPayments.status}
+      FROM ${customerMeterPayments}
+      WHERE ${customerMeterPayments.id} = (${latestPayment})
+    )`,
+    stkPaymentCanBeQueried: sql<boolean>`COALESCE((
+      SELECT ${customerMeterPayments.checkoutRequestId} IS NOT NULL
+        AND ${customerMeterPayments.merchantRequestId} IS NOT NULL
+      FROM ${customerMeterPayments}
+      WHERE ${customerMeterPayments.id} = (${latestPayment})
+    ), false)`,
+    stkPaymentFailureMessage: sql<string | null>`(
+      SELECT ${customerMeterPaymentStatusChecks.resultDescription}
+      FROM ${customerMeterPaymentStatusChecks}
+      WHERE ${customerMeterPaymentStatusChecks.paymentId} = (${latestPayment})
+        AND ${customerMeterPaymentStatusChecks.checkType} = 'STK_QUERY'
+        AND ${customerMeterPaymentStatusChecks.status} = 'FAILED'
+        AND ${customerMeterPaymentStatusChecks.resultDescription} IS NOT NULL
+      ORDER BY ${customerMeterPaymentStatusChecks.createdAt} DESC,
+        ${customerMeterPaymentStatusChecks.id} DESC
+      LIMIT 1
+    )`,
+  };
+}
 
 function getInvoiceFinancialSelect() {
   return {
@@ -84,11 +130,21 @@ function getInvoiceFinancialSelect() {
       ), 0), 2)::text
     `,
     allocatedAmount: sql<string>`
-      ROUND(COALESCE((
-        SELECT SUM(${customerMeterPaymentAllocations.allocatedAmount})
-        FROM ${customerMeterPaymentAllocations}
-        WHERE ${customerMeterPaymentAllocations.billingId} = ${customerMeterBillings.id}
-      ), 0), 2)::text
+      ROUND(
+        COALESCE((
+          SELECT SUM(${customerMeterPaymentAllocations.allocatedAmount})
+          FROM ${customerMeterPaymentAllocations}
+          WHERE ${customerMeterPaymentAllocations.billingId} = ${customerMeterBillings.id}
+        ), 0)
+        -
+        COALESCE((
+          SELECT SUM(${customerAccountCreditEntries.amount})
+          FROM ${customerAccountCreditEntries}
+          WHERE ${customerAccountCreditEntries.billingId} = ${customerMeterBillings.id}
+            AND ${customerAccountCreditEntries.entryType} = 'ALLOCATION'
+        ), 0),
+        2
+      )::text
     `,
     reversedAmount: sql<string>`
       ROUND(COALESCE((
@@ -144,6 +200,12 @@ export async function listInvoiceRegister(
       id: customerMeterBillings.id,
       invoiceNumber: customerMeterBillings.invoiceNumber,
       customerName: customers.fullName,
+      ...(options.includeCustomerPhone
+        ? { customerPhone: customers.phone }
+        : {}),
+      ...(options.includeStkPaymentStatus
+        ? getLatestStkPaymentSelect()
+        : {}),
       customerNumber: customers.customerNumber,
       accountNumber: customerMeterAccounts.accountNumber,
       meterSerialNumber: meters.serialNumber,
@@ -189,6 +251,17 @@ export async function listInvoiceRegister(
       id: row.id,
       invoiceNumber: row.invoiceNumber,
       customerName: row.customerName,
+      ...("customerPhone" in row
+        ? { customerPhone: row.customerPhone ?? null }
+        : {}),
+      ...("stkPaymentId" in row
+        ? {
+            stkPaymentId: row.stkPaymentId ?? null,
+            stkPaymentStatus: row.stkPaymentStatus ?? null,
+            stkPaymentCanBeQueried: row.stkPaymentCanBeQueried ?? false,
+            stkPaymentFailureMessage: row.stkPaymentFailureMessage ?? null,
+          }
+        : {}),
       customerNumber: row.customerNumber,
       accountNumber: row.accountNumber,
       meterSerialNumber: row.meterSerialNumber,

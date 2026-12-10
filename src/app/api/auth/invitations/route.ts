@@ -113,6 +113,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       return errorResponse(404, "NOT_FOUND", "The customer account was not found.");
     }
 
+    if (result.kind === "customer-email-required") {
+      return errorResponse(
+        400,
+        "CUSTOMER_EMAIL_REQUIRED",
+        "Add a valid email address to the customer before issuing an invitation.",
+      );
+    }
+
     if (result.kind === "role-not-found") {
       return errorResponse(400, "VALIDATION_ERROR", "The requested role is not allowed.");
     }

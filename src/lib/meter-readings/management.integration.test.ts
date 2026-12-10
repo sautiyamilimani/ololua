@@ -9,6 +9,7 @@ import {
   customerAccountCreditEntries,
   customerMeterAccounts,
   customerMeterBillings,
+  customerMeterPayments,
   customerNotifications,
   customers,
   emailOutbox,
@@ -36,6 +37,7 @@ const fixture = {
   meters: new Set<string>(),
   assignments: new Set<string>(),
   readings: new Set<string>(),
+  payments: new Set<string>(),
   emails: new Set<string>(),
 };
 let originalDueDays: string | null = null;
@@ -74,7 +76,12 @@ function hasPostgresConstraint(
 async function createFixture(
   roleKey = "admin",
   existingUserId?: string,
-): Promise<{ token: string; assignmentId: string }> {
+): Promise<{
+  token: string;
+  assignmentId: string;
+  accountId: string;
+  customerEmail: string;
+}> {
   const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.roleKey, roleKey)).limit(1);
   const [variant] = await db.select({ id: serviceVariants.id }).from(serviceVariants).where(eq(serviceVariants.status, "ACTIVE")).limit(1);
   assert.ok(role && variant);
@@ -134,13 +141,14 @@ async function createFixture(
 
   const customerId = randomUUID();
   fixture.customers.add(customerId);
+  const customerEmail = `reading-${randomUUID()}@example.test`;
   await db.insert(customers).values({
     id: customerId,
     customerNumber: `TEST-${randomUUID().slice(0, 8)}`,
     customerType: "individual",
     fullName: "Meter Reading Fixture",
     phone: "0700000004",
-    email: `reading-${randomUUID()}@example.test`,
+    email: customerEmail,
     status: "active",
     emailVerifiedAt: now,
   });
@@ -175,7 +183,7 @@ async function createFixture(
     assignedBy: userId,
   });
 
-  return { token, assignmentId };
+  return { token, assignmentId, accountId, customerEmail };
 }
 
 afterEach(async () => {
@@ -198,6 +206,11 @@ afterEach(async () => {
   if (fixture.accounts.size > 0) {
     await db.delete(customerAccountCreditEntries).where(
       inArray(customerAccountCreditEntries.customerMeterAccountId, [...fixture.accounts]),
+    );
+  }
+  if (fixture.payments.size > 0) {
+    await db.delete(customerMeterPayments).where(
+      inArray(customerMeterPayments.id, [...fixture.payments]),
     );
   }
   if (fixture.readings.size > 0) {
@@ -293,6 +306,75 @@ test("accepted readings are limited to one per assignment and Nairobi calendar m
   );
 });
 
+test("accepted readings apply meter-assignment credit to their invoice", async () => {
+  assertLocalDatabase();
+  const { token, assignmentId, accountId, customerEmail } = await createFixture();
+  fixture.emails.add(customerEmail);
+
+  const paymentId = randomUUID();
+  fixture.payments.add(paymentId);
+  await db.insert(customerMeterPayments).values({
+    id: paymentId,
+    receiptNumber: `TEST-${randomUUID().slice(0, 12)}`,
+    idempotencyKey: randomUUID(),
+    customerMeterAccountId: accountId,
+    amount: "1000.00",
+    paymentMethod: "cash",
+    status: "COMPLETED",
+    paidAt: new Date(),
+  });
+  await db.insert(customerAccountCreditEntries).values({
+    customerMeterAccountId: accountId,
+    creditScope: "METER_ASSIGNMENT",
+    meterAssignmentId: assignmentId,
+    entryType: "PAYMENT_CREDIT",
+    amount: "1000.00",
+    paymentId,
+    idempotencyKey: `reading-credit-fixture:${paymentId}`,
+  });
+
+  const submitted = await submitMeterReading(token, {
+    meterAssignmentId: assignmentId,
+    currentReading: "12.500",
+    idempotencyKey: `reading-with-credit-${randomUUID()}`,
+    notes: null,
+  });
+  assert.equal(submitted.kind, "success");
+  if (submitted.kind !== "success") return;
+  fixture.readings.add(submitted.readingId);
+
+  const [invoice] = await db
+    .select({
+      status: customerMeterBillings.status,
+      totalAmount: customerMeterBillings.totalAmount,
+    })
+    .from(customerMeterBillings)
+    .where(eq(customerMeterBillings.id, submitted.invoiceId))
+    .limit(1);
+  const [allocation] = await db
+    .select({
+      entryType: customerAccountCreditEntries.entryType,
+      creditScope: customerAccountCreditEntries.creditScope,
+      amount: customerAccountCreditEntries.amount,
+      meterAssignmentId: customerAccountCreditEntries.meterAssignmentId,
+      meterReadingId: customerAccountCreditEntries.meterReadingId,
+      billingId: customerAccountCreditEntries.billingId,
+    })
+    .from(customerAccountCreditEntries)
+    .where(eq(customerAccountCreditEntries.billingId, submitted.invoiceId))
+    .limit(1);
+
+  assert.deepEqual(invoice, { status: "PAID", totalAmount: "625.00" });
+  assert.deepEqual(allocation, {
+    entryType: "ALLOCATION",
+    creditScope: "METER_ASSIGNMENT",
+    amount: "-625.00",
+    meterAssignmentId: assignmentId,
+    meterReadingId: submitted.readingId,
+    billingId: submitted.invoiceId,
+  });
+});
+
 test("admin corrections preserve invoices and carry signed balance adjustments with notices", async () => {
   assertLocalDatabase();
   const { token, assignmentId } = await createFixture();
@@ -302,6 +384,7 @@ test("admin corrections preserve invoices and carry signed balance adjustments w
     .where(inArray(customers.id, [...fixture.customers]))
     .limit(1);
   assert.ok(customer);
+  assert.ok(customer.email);
   fixture.emails.add(customer.email);
 
   const submitted = await submitMeterReading(token, {

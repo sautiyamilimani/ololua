@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { MaterialIcon } from "@/components/ui/material-icon";
+import { OptionalNoteDisclosure } from "@/components/ui/optional-note-disclosure";
 
 type Payload = Record<string, unknown>;
 
@@ -66,33 +68,40 @@ export function MeterCreateForm() {
   return (
     <form className="space-y-5" onSubmit={(event) => void handleSubmit(event)}>
       <div>
-        <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="serialNumber">
+        <label className="mb-1.5 block text-sm font-semibold text-[var(--ink)]" htmlFor="serialNumber">
           Serial number
         </label>
         <input
-          className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-950"
+          className="block min-h-12 w-full rounded-xl bg-[var(--surface-container)] px-4 py-3 text-[var(--ink)] outline-none transition placeholder:text-[var(--muted)] focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20"
           id="serialNumber"
           maxLength={50}
           name="serialNumber"
+          placeholder="Enter meter serial number"
           required
         />
       </div>
-      <div>
-        <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="notes">
-          Notes
+      <OptionalNoteDisclosure>
+        <label className="mb-1.5 block text-sm font-semibold text-[var(--ink)]" htmlFor="notes">
+          Note
         </label>
         <textarea
-          className="block min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-950"
+          className="block min-h-28 w-full rounded-xl bg-[var(--surface-container)] px-4 py-3 text-[var(--ink)] outline-none transition placeholder:text-[var(--muted)] focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20"
           id="notes"
           maxLength={2000}
           name="notes"
+          placeholder="Optional details about this meter"
         />
-      </div>
+      </OptionalNoteDisclosure>
       <button
-        className="min-h-11 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+        className="native-press inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[var(--blue)] px-5 py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={submitting}
         type="submit"
       >
+        {submitting ? (
+          <MaterialIcon className="animate-spin" name="refresh" size={18} />
+        ) : (
+          <MaterialIcon name="add" size={18} />
+        )}
         {submitting ? "Creating..." : "Create meter"}
       </button>
     </form>

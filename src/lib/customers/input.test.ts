@@ -7,7 +7,7 @@ import {
   parseUpdateCustomerInput,
 } from "./input";
 
-test("customer create input normalizes required fields and defaults optional fields", () => {
+test("customer create input normalizes required fields and optional email and notes", () => {
   assert.deepEqual(
     parseCreateCustomerInput({
       customerType: "individual",
@@ -22,6 +22,22 @@ test("customer create input normalizes required fields and defaults optional fie
       email: "customer@example.test",
       notes: null,
     },
+  );
+});
+
+test("customer create input accepts an omitted or blank email", () => {
+  const base = {
+    customerType: "individual",
+    fullName: "Customer Name",
+    phone: "0700000000",
+  };
+
+  assert.equal(parseCreateCustomerInput(base)?.email, null);
+  assert.equal(parseCreateCustomerInput({ ...base, email: " " })?.email, null);
+  assert.equal(parseCreateCustomerInput({ ...base, email: null })?.email, null);
+  assert.equal(
+    parseCreateCustomerInput({ ...base, email: "not-an-email" }),
+    null,
   );
 });
 
@@ -63,6 +79,8 @@ test("customer update input permits partial changes and explicit clearing", () =
     parseUpdateCustomerInput({ email: "not-an-email", status: "disabled" }),
     null,
   );
+  assert.deepEqual(parseUpdateCustomerInput({ email: null }), { email: null });
+  assert.deepEqual(parseUpdateCustomerInput({ email: "  " }), { email: null });
 });
 
 test("staff customer access input requires exactly two valid IDs", () => {

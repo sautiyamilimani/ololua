@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { OptionalNoteDisclosure } from "@/components/ui/optional-note-disclosure";
 
 type Option = { id: string; label: string };
 
@@ -163,12 +164,12 @@ export function CustomerMeterAccountForm({
           </p>
         </div>
       )}
-      <div>
+      <OptionalNoteDisclosure>
         <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="accountNotes">
-          Notes
+          Note
         </label>
         <textarea className="block min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5" id="accountNotes" maxLength={2000} name="notes" />
-      </div>
+      </OptionalNoteDisclosure>
       <button
         className="min-h-11 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={submitting}

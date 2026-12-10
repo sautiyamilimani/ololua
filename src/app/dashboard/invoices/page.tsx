@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { InvoicePaymentControl } from "@/components/meter-billings/invoice-payment-control";
 import { InvoiceRegisterCharts } from "@/components/meter-billings/invoice-register-charts";
 import { InvoiceRegisterSearch } from "@/components/meter-billings/invoice-register-search";
+import { InvoiceStkPushControl } from "@/components/meter-billings/invoice-stk-push-control";
+import { PendingStkPushRefresh } from "@/components/meter-billings/pending-stk-push-refresh";
 import { Breadcrumbs } from "@/components/navigation/breadcrumbs";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import { TableHeaderFilter } from "@/components/tables/table-header-filter";
 import {
   getTableAriaSort,
@@ -14,6 +19,7 @@ import {
   type TableRowDetail,
 } from "@/components/tables/table-row-details-dialog";
 import { getActiveSession } from "@/lib/auth/session";
+import { userHasPermission } from "@/lib/auth/permissions";
 import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
@@ -95,15 +101,15 @@ function formatCorrectionAdjustment(value: string): string {
 function getStatusClasses(status: InvoiceRegisterItem["status"]): string {
   switch (status) {
     case "PAID":
-      return "bg-emerald-50 text-emerald-800";
+      return "bg-[var(--ok-bg)] text-[var(--ok)]";
     case "PARTIALLY_PAID":
-      return "bg-amber-50 text-amber-900";
+      return "bg-[var(--warn-bg)] text-[var(--warn)]";
     case "OVERDUE":
-      return "bg-rose-50 text-rose-800";
+      return "bg-[var(--err-bg)] text-[var(--err)]";
     case "CANCELLED":
-      return "bg-slate-100 text-slate-700";
+      return "bg-[var(--surface-container-high)] text-[var(--muted)]";
     case "UNPAID":
-      return "bg-sky-50 text-sky-800";
+      return "bg-[var(--err-bg)] text-[var(--err)]";
   }
 }
 
@@ -114,10 +120,18 @@ function InvoiceStatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(status)}`}
+      className={`inline-flex min-h-7 shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${getStatusClasses(status)}`}
     >
       {status.replaceAll("_", " ")}
     </span>
+  );
+}
+
+function isInvoicePayable(status: InvoiceRegisterItem["status"]): boolean {
+  return (
+    status === "UNPAID" ||
+    status === "PARTIALLY_PAID" ||
+    status === "OVERDUE"
   );
 }
 
@@ -151,20 +165,68 @@ function getInvoiceDetails(invoice: InvoiceRegisterItem): TableRowDetail[] {
   ];
 }
 
-function InvoiceCard({ invoice }: { invoice: InvoiceRegisterItem }) {
-  const paymentUnavailableId = `invoice-mpesa-unavailable-${invoice.id}`;
+function getInvoiceFilterHref({
+  searchTerm,
+  status,
+  sort,
+  direction,
+  groupByCustomer,
+  nextStatus,
+  nextGrouping,
+}: {
+  searchTerm: string;
+  status: InvoiceStatusFilter;
+  sort?: InvoiceRegisterSortKey;
+  direction: InvoiceRegisterSortDirection;
+  groupByCustomer: boolean;
+  nextStatus?: InvoiceStatusFilter;
+  nextGrouping?: boolean;
+}): string {
+  const query = new URLSearchParams();
+  if (searchTerm) query.set("q", searchTerm);
+  const selectedStatus = nextStatus ?? status;
+  if (selectedStatus !== "all") query.set("status", selectedStatus);
+  if (sort) {
+    query.set("sort", sort);
+    query.set("direction", direction);
+  }
+  if (nextGrouping ?? groupByCustomer) query.set("group", "customer");
+  const serialized = query.toString();
+  return `/dashboard/invoices${serialized ? `?${serialized}` : ""}`;
+}
 
+function getInvoicesByCustomer(invoices: InvoiceRegisterItem[]) {
+  const grouped = new Map<string, InvoiceRegisterItem[]>();
+  for (const invoice of invoices) {
+    const items = grouped.get(invoice.customerNumber) ?? [];
+    items.push(invoice);
+    grouped.set(invoice.customerNumber, items);
+  }
+  return [...grouped.entries()].map(([customerNumber, items]) => ({
+    customerNumber,
+    customerName: items[0]?.customerName ?? "",
+    invoices: items,
+  }));
+}
+
+function InvoiceCard({
+  invoice,
+  canRecordPayments,
+}: {
+  invoice: InvoiceRegisterItem;
+  canRecordPayments: boolean;
+}) {
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article className="rounded-[18px] bg-[var(--surface-container-low)] p-4 shadow-[var(--shadow-soft)]">
       <header className="flex items-center justify-between gap-2">
-        <h2 className="min-w-0 break-all font-mono text-sm font-semibold text-slate-950">
+        <h2 className="min-w-0 break-all font-mono text-sm font-bold text-[var(--ink)]">
           {invoice.invoiceNumber}
         </h2>
         <InvoiceStatusBadge status={invoice.status} />
       </header>
 
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="min-w-0 break-words text-base font-semibold leading-snug text-slate-950">
+        <p className="min-w-0 break-words text-base font-bold leading-snug text-[var(--ink)]">
           {invoice.customerName}
         </p>
         <TableRowDetailsDialog
@@ -176,54 +238,62 @@ function InvoiceCard({ invoice }: { invoice: InvoiceRegisterItem }) {
         />
       </div>
 
-      <dl className="mt-3 grid grid-cols-3 gap-x-2 border-y border-slate-100 py-3 sm:gap-x-4">
+      <p className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--surface-container)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)]">
+        <MaterialIcon className="shrink-0 text-[var(--blue)]" name="location_on" size={16} />
+        <span className="truncate">
+          {invoice.meterLocation?.trim() || "Location not specified"} · Meter {invoice.meterSerialNumber}
+        </span>
+      </p>
+
+      <dl className="mt-3 grid grid-cols-3 gap-x-2 rounded-2xl bg-[var(--surface-container)] p-3 sm:gap-x-4">
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-slate-500">Total</dt>
-          <dd className="mt-1 break-words text-xs font-semibold tabular-nums text-slate-900 sm:text-sm">
+          <dt className="text-xs font-medium text-[var(--muted)]">Total</dt>
+          <dd className="mt-1 break-words text-xs font-bold tabular-nums text-[var(--ink)] sm:text-sm">
             {formatKes(invoice.adjustedAmount)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-slate-500">Paid</dt>
-          <dd className="mt-1 break-words text-xs font-semibold tabular-nums text-slate-900 sm:text-sm">
+          <dt className="text-xs font-medium text-[var(--muted)]">Paid</dt>
+          <dd className="mt-1 break-words text-xs font-bold tabular-nums text-[var(--ink)] sm:text-sm">
             {formatKes(invoice.allocatedAmount)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs font-semibold text-teal-800">Balance due</dt>
-          <dd className="mt-1 break-words text-xs font-extrabold tabular-nums text-teal-900 sm:text-sm">
+          <dt className="text-xs font-semibold text-[var(--blue)]">Balance due</dt>
+          <dd className="mt-1 break-words text-xs font-extrabold tabular-nums text-[var(--blue)] sm:text-sm">
             {formatKes(invoice.outstandingAmount)}
           </dd>
         </div>
       </dl>
 
-      <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-5 text-slate-600">
-        <span className="font-medium">Meter {invoice.meterSerialNumber}</span>
-        <span aria-hidden="true">·</span>
-        <span className="break-words">
-          {invoice.meterLocation?.trim() || "Not specified"}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span className="whitespace-nowrap">
-          Due {formatNairobiDate(invoice.dueDate)}
-        </span>
+      <p className="mt-3 text-xs leading-5 text-[var(--muted)]">
+        Due {formatNairobiDate(invoice.dueDate)}
       </p>
 
-      <div className="mt-3 border-t border-slate-100 pt-3">
-        <button
-          aria-describedby={paymentUnavailableId}
-          className="min-h-11 w-full cursor-not-allowed rounded-lg border border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600"
-          disabled
-          type="button"
-        >
-          Request Mpesa Payment
-        </button>
-        <p
-          className="mt-1.5 text-center text-xs text-slate-500"
-          id={paymentUnavailableId}
-        >
-          M-Pesa payment requests are not available yet.
-        </p>
+      <div className="mt-3 pt-1">
+        {canRecordPayments && isInvoicePayable(invoice.status) && (
+          <div className="space-y-2">
+            <InvoicePaymentControl
+              compact
+              customerName={invoice.customerName}
+              invoiceId={invoice.id}
+              invoiceNumber={invoice.invoiceNumber}
+              outstandingAmount={invoice.outstandingAmount}
+            />
+            <InvoiceStkPushControl
+              compact
+              customerName={invoice.customerName}
+              customerPhone={invoice.customerPhone}
+              invoiceId={invoice.id}
+              invoiceNumber={invoice.invoiceNumber}
+              outstandingAmount={invoice.outstandingAmount}
+              stkPaymentCanBeQueried={invoice.stkPaymentCanBeQueried}
+              stkPaymentFailureMessage={invoice.stkPaymentFailureMessage}
+              stkPaymentId={invoice.stkPaymentId}
+              stkPaymentStatus={invoice.stkPaymentStatus}
+            />
+          </div>
+        )}
       </div>
     </article>
   );
@@ -231,26 +301,44 @@ function InvoiceCard({ invoice }: { invoice: InvoiceRegisterItem }) {
 
 function InvoiceTable({
   invoices,
+  canRecordPayments,
   searchTerm,
   statusFilter,
   sort,
   direction,
+  groupByCustomer,
 }: {
   invoices: InvoiceRegisterItem[];
+  canRecordPayments: boolean;
   searchTerm: string;
   statusFilter: InvoiceStatusFilter;
   sort?: InvoiceRegisterSortKey;
   direction: InvoiceRegisterSortDirection;
+  groupByCustomer: boolean;
 }) {
+  const groups = groupByCustomer
+    ? getInvoicesByCustomer(invoices)
+    : [{ customerNumber: "chronological", customerName: "", invoices }];
+
   return (
-    <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm xl:block">
-      <table className="w-full min-w-[980px] text-left text-sm">
+    <div className="m3-table-wrap hidden rounded-[18px] lg:block">
+      <table className="m3-table min-w-[1010px] table-fixed text-left text-sm">
         <caption className="sr-only">Recent customer water invoices</caption>
+        <colgroup>
+          <col className="w-[125px]" />
+          <col className="w-[180px]" />
+          <col className="w-[110px]" />
+          <col className="w-[115px]" />
+          <col className="w-[115px]" />
+          <col className="w-[115px]" />
+          <col className="w-[100px]" />
+          <col className="w-[150px]" />
+        </colgroup>
         <thead>
-          <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <tr className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
             <th
               aria-sort={getTableAriaSort("invoice", sort, direction)}
-              className="px-4 py-3"
+              className="px-3 py-3"
               scope="col"
             >
               <div className="flex items-center justify-between gap-1">
@@ -260,81 +348,30 @@ function InvoiceTable({
                   currentSort={sort}
                   label="invoice number"
                   pathname="/dashboard/invoices"
-                  query={{ q: searchTerm || undefined, status: statusFilter }}
+                  query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
                   sortKey="invoice"
                 />
               </div>
             </th>
             <th
               aria-sort={getTableAriaSort("customer", sort, direction)}
-              className="px-4 py-3"
+              className="px-3 py-3"
               scope="col"
             >
               <div className="flex items-center justify-between gap-1">
-                <span>Customer / account</span>
+                <span>Customer &amp; location</span>
                 <TableHeaderSort
                   currentDirection={direction}
                   currentSort={sort}
                   label="customer"
                   pathname="/dashboard/invoices"
-                  query={{ q: searchTerm || undefined, status: statusFilter }}
+                  query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
                   sortKey="customer"
                 />
               </div>
             </th>
             <th
-              aria-sort={getTableAriaSort("total", sort, direction)}
-              className="px-4 py-3 text-right"
-              scope="col"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="ml-auto">Total</span>
-                <TableHeaderSort
-                  currentDirection={direction}
-                  currentSort={sort}
-                  label="total amount"
-                  pathname="/dashboard/invoices"
-                  query={{ q: searchTerm || undefined, status: statusFilter }}
-                  sortKey="total"
-                />
-              </div>
-            </th>
-            <th
-              aria-sort={getTableAriaSort("outstanding", sort, direction)}
-              className="px-4 py-3 text-right"
-              scope="col"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="ml-auto">Outstanding</span>
-                <TableHeaderSort
-                  currentDirection={direction}
-                  currentSort={sort}
-                  label="outstanding amount"
-                  pathname="/dashboard/invoices"
-                  query={{ q: searchTerm || undefined, status: statusFilter }}
-                  sortKey="outstanding"
-                />
-              </div>
-            </th>
-            <th
-              aria-sort={getTableAriaSort("due", sort, direction)}
-              className="px-4 py-3"
-              scope="col"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span>Due date</span>
-                <TableHeaderSort
-                  currentDirection={direction}
-                  currentSort={sort}
-                  label="due date"
-                  pathname="/dashboard/invoices"
-                  query={{ q: searchTerm || undefined, status: statusFilter }}
-                  sortKey="due"
-                />
-              </div>
-            </th>
-            <th
-              className="px-4 py-3"
+              className="px-3 py-3"
               scope="col"
             >
               <div className="flex items-center justify-between gap-1">
@@ -349,63 +386,195 @@ function InvoiceTable({
                       q: searchTerm || undefined,
                       sort,
                       direction: sort ? direction : undefined,
+                      group: groupByCustomer ? "customer" : undefined,
                     }}
                     queryKey="status"
                   />
                 </div>
               </div>
             </th>
-            <th className="w-16 px-4 py-4 text-center" scope="col">Actions</th>
+            <th
+              aria-sort={getTableAriaSort("total", sort, direction)}
+              className="px-3 py-3 text-right"
+              scope="col"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="ml-auto">Total</span>
+                <TableHeaderSort
+                  currentDirection={direction}
+                  currentSort={sort}
+                  label="total amount"
+                  pathname="/dashboard/invoices"
+                  query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
+                  sortKey="total"
+                />
+              </div>
+            </th>
+            <th className="px-3 py-3 text-right" scope="col">
+              <span className="block text-right">Paid</span>
+            </th>
+            <th
+              aria-sort={getTableAriaSort("outstanding", sort, direction)}
+              className="px-3 py-3 text-right"
+              scope="col"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="ml-auto">Due</span>
+                <TableHeaderSort
+                  currentDirection={direction}
+                  currentSort={sort}
+                  label="outstanding amount"
+                  pathname="/dashboard/invoices"
+                  query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
+                  sortKey="outstanding"
+                />
+              </div>
+            </th>
+            <th
+              aria-sort={getTableAriaSort("due", sort, direction)}
+              className="px-3 py-3"
+              scope="col"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span>Due date</span>
+                <TableHeaderSort
+                  currentDirection={direction}
+                  currentSort={sort}
+                  label="due date"
+                  pathname="/dashboard/invoices"
+                  query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
+                  sortKey="due"
+                />
+              </div>
+            </th>
+            <th className="px-3 py-4 text-center" scope="col">Actions</th>
           </tr>
         </thead>
-        {invoices.length > 0 && <tbody>
-          {invoices.map((invoice) => (
+        {groups.map((group) => (
+          <tbody key={group.customerNumber}>
+            {groupByCustomer && (
+              <tr>
+                <th
+                  className="px-4 pb-0 pt-4 text-left text-sm font-bold text-[var(--ink)]"
+                  colSpan={8}
+                  scope="rowgroup"
+                >
+                  {group.customerName} · {group.invoices.length}{" "}
+                  {group.invoices.length === 1 ? "invoice" : "invoices"}
+                </th>
+              </tr>
+            )}
+            {group.invoices.map((invoice) => (
             <tr
-              className="border-b border-slate-100 text-slate-700 transition-colors last:border-0 hover:bg-slate-50/70"
+              className="text-[var(--ink)]"
               key={invoice.id}
             >
-              <td className="px-4 py-4 align-top">
-                <p className="whitespace-nowrap font-mono text-xs font-semibold text-slate-900">
+              <td className="px-3 py-4 align-top">
+                <p className="whitespace-nowrap font-mono text-xs font-bold text-[var(--ink)]">
                   {invoice.invoiceNumber}
                 </p>
-                <p className="mt-1 whitespace-nowrap text-xs text-slate-500">
+                <p className="mt-1 text-[11px] leading-4 text-[var(--muted)]">
                   Issued {formatNairobiDateTime(invoice.issuedAt)}
                 </p>
               </td>
               <td className="max-w-56 px-4 py-4 align-top">
-                <p className="break-words font-medium text-slate-900">
+                <p className="break-words font-bold text-[var(--ink)]">
                   {invoice.customerName}
                 </p>
-                <p className="mt-1 whitespace-nowrap text-xs text-slate-500">
-                  {invoice.customerNumber} · {invoice.accountNumber}
+                <p className="mt-1 whitespace-nowrap text-xs text-[var(--muted)]">
+                  {invoice.customerNumber}
                 </p>
-              </td>
-              <td className="whitespace-nowrap px-4 py-4 text-right align-top">
-                <p className="font-semibold text-slate-900">
-                  {formatKes(invoice.adjustedAmount)}
-                </p>
-              </td>
-              <td className="whitespace-nowrap px-4 py-4 text-right align-top font-semibold text-teal-900">
-                {formatKes(invoice.outstandingAmount)}
-              </td>
-              <td className="whitespace-nowrap px-4 py-4 align-top text-slate-700">
-                {formatNairobiDate(invoice.dueDate)}
+                <span className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--surface-container)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)]">
+                  <MaterialIcon className="shrink-0 text-[var(--blue)]" name="location_on" size={15} />
+                  <span className="truncate">
+                    {invoice.meterLocation?.trim() || "Location not specified"} · {invoice.meterSerialNumber}
+                  </span>
+                </span>
               </td>
               <td className="px-4 py-4 align-top">
                 <InvoiceStatusBadge status={invoice.status} />
+                {invoice.stkPaymentStatus === "PENDING" && (
+                  <p
+                    className="mt-1 inline-flex max-w-full flex-wrap items-center gap-1.5 text-[11px] font-semibold leading-4 text-[var(--warn)]"
+                    title={
+                      invoice.stkPaymentCanBeQueried
+                        ? "An M-Pesa request is still pending."
+                        : "No Daraja reference; do not retry yet."
+                    }
+                  >
+                    {invoice.stkPaymentCanBeQueried && (
+                      <span aria-hidden="true" className="stk-loading-wave scale-75">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                    )}
+                    {invoice.stkPaymentCanBeQueried
+                      ? "Waiting for customer PIN"
+                      : "STK pending · no ref"}
+                  </p>
+                )}
+                {invoice.stkPaymentStatus === "FAILED" && (
+                  <p
+                    className="mt-1 max-w-[130px] whitespace-normal text-[11px] font-semibold leading-4 text-[var(--err)]"
+                    title={invoice.stkPaymentFailureMessage ?? "STK push failed. Retry available."}
+                  >
+                    {invoice.stkPaymentFailureMessage ?? "STK push failed. Retry available."}
+                  </p>
+                )}
               </td>
-              <td className="px-3 py-4 text-center align-top">
-                <TableRowDetailsDialog
-                  closeOnViewportChange
-                  details={getInvoiceDetails(invoice)}
-                  rowLayout="space-between"
-                  title={`Invoice ${invoice.invoiceNumber}`}
-                  triggerLabel={`View details for invoice ${invoice.invoiceNumber}`}
-                />
+              <td className="whitespace-nowrap px-4 py-4 text-right align-top">
+                <p className="font-bold text-[var(--ink)]">
+                  {formatKes(invoice.adjustedAmount)}
+                </p>
+              </td>
+              <td className="whitespace-nowrap px-4 py-4 text-right align-top font-bold text-[var(--ink)]">
+                {formatKes(invoice.allocatedAmount)}
+              </td>
+              <td className="whitespace-nowrap px-4 py-4 text-right align-top font-bold text-[var(--blue)]">
+                {formatKes(invoice.outstandingAmount)}
+              </td>
+              <td className="px-2 py-4 align-top text-[var(--ink)]">
+                {formatNairobiDate(invoice.dueDate)}
+              </td>
+              <td className="px-3 py-4 align-top">
+                <div className="flex flex-nowrap items-center justify-start gap-1">
+                  {canRecordPayments && isInvoicePayable(invoice.status) && (
+                    <>
+                      <InvoicePaymentControl
+                        dense
+                        customerName={invoice.customerName}
+                        invoiceId={invoice.id}
+                        invoiceNumber={invoice.invoiceNumber}
+                        outstandingAmount={invoice.outstandingAmount}
+                      />
+                      <InvoiceStkPushControl
+                        dense
+                        customerName={invoice.customerName}
+                        customerPhone={invoice.customerPhone}
+                        invoiceId={invoice.id}
+                        invoiceNumber={invoice.invoiceNumber}
+                        outstandingAmount={invoice.outstandingAmount}
+                        stkPaymentCanBeQueried={invoice.stkPaymentCanBeQueried}
+                        stkPaymentFailureMessage={invoice.stkPaymentFailureMessage}
+                        stkPaymentId={invoice.stkPaymentId}
+                        stkPaymentStatus={invoice.stkPaymentStatus}
+                      />
+                    </>
+                  )}
+                  <TableRowDetailsDialog
+                    closeOnViewportChange
+                    details={getInvoiceDetails(invoice)}
+                    rowLayout="space-between"
+                    title={`Invoice ${invoice.invoiceNumber}`}
+                    triggerLabel={`View details for invoice ${invoice.invoiceNumber}`}
+                  />
+                </div>
               </td>
             </tr>
-          ))}
-        </tbody>}
+            ))}
+          </tbody>
+        ))}
       </table>
     </div>
   );
@@ -419,6 +588,7 @@ export default async function InvoicesPage({
     status?: string | string[];
     sort?: string | string[];
     direction?: string | string[];
+    group?: string | string[];
   }>;
 }) {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
@@ -426,12 +596,18 @@ export default async function InvoicesPage({
   const session = await getActiveSession(token);
   if (!session) redirect("/sign-in");
 
-  if (!session.canManageStaffAccounts) {
+  const canRecordPayments = await userHasPermission(
+    session.user.id,
+    "payments.record",
+  );
+
+  if (!session.canManageStaffAccounts && !canRecordPayments) {
     return (
       <section className="app-card p-6">
         <h1 className="sr-only text-2xl font-extrabold text-[var(--ink)] lg:not-sr-only">Invoices</h1>
         <p className="mt-3 text-sm text-[var(--muted)]">
-          The invoice register is available to administrators only.
+          The invoice register is available to administrators and authorized
+          payment staff only.
         </p>
       </section>
     );
@@ -461,6 +637,7 @@ export default async function InvoicesPage({
   const sort = allowedSorts.find((allowedSort) => allowedSort === sortValue);
   const direction: InvoiceRegisterSortDirection =
     params.direction === "asc" ? "asc" : "desc";
+  const groupByCustomer = params.group === "customer";
   const exportParams = new URLSearchParams();
   if (searchTerm) exportParams.set("q", searchTerm);
   if (statusFilter !== "all") exportParams.set("status", statusFilter);
@@ -478,12 +655,19 @@ export default async function InvoicesPage({
       status: statusFilter === "all" ? undefined : statusFilter,
       sort,
       direction,
+      includeCustomerPhone: canRecordPayments,
+      includeStkPaymentStatus: canRecordPayments,
     }),
     getInvoiceRegisterSummary(),
   ]);
 
   return (
     <section className="invoice-register-page mx-auto w-full max-w-7xl space-y-5">
+      <PendingStkPushRefresh
+        active={canRecordPayments && invoices.some(
+          (invoice) => invoice.stkPaymentStatus === "PENDING",
+        )}
+      />
       <div className="hidden lg:block">
         <Breadcrumbs
           items={[
@@ -493,125 +677,172 @@ export default async function InvoicesPage({
         />
       </div>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 px-1">
-        <div>
+      <header className="flex flex-wrap items-center justify-between gap-4 px-1">
+        <div className="flex items-center gap-2">
+          <span className="hidden lg:block">
+            <MaterialIcon
+              className="text-[var(--blue)]"
+              name="receipt_long"
+              size={24}
+            />
+          </span>
           <h1 className="sr-only text-2xl font-extrabold tracking-tight text-[var(--ink)] lg:not-sr-only">
             Invoices
           </h1>
         </div>
+        <Link
+          aria-current={groupByCustomer ? "page" : undefined}
+          aria-label={groupByCustomer ? "Invoices grouped by customer" : "Group invoices by customer"}
+          className={`native-press inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition ${
+            groupByCustomer
+              ? "bg-[#c5e7ff] text-[#001e2c]"
+              : "bg-[var(--surface-container)] text-[var(--ink)] hover:bg-[var(--surface-container-high)]"
+          }`}
+          href={getInvoiceFilterHref({
+            searchTerm,
+            status: statusFilter,
+            sort,
+            direction,
+            groupByCustomer,
+            nextGrouping: !groupByCustomer,
+          })}
+        >
+          <MaterialIcon name="group" size={18} />
+          {groupByCustomer ? "Grouped" : "Group"}
+        </Link>
       </header>
 
       <InvoiceRegisterCharts summary={summary} />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="space-y-4 rounded-[20px] bg-[var(--surface-container-low)] p-3 shadow-[var(--shadow-soft)] sm:p-5">
         <InvoiceRegisterSearch
           direction={direction}
+          groupByCustomer={groupByCustomer}
           maxLength={MAX_SEARCH_LENGTH}
           searchTerm={searchTerm}
           sort={sort}
           status={statusFilter === "all" ? undefined : statusFilter}
         />
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold text-slate-800">
-            <span className="sm:hidden">
-              {invoices.length}{" "}
-              {searchTerm
-                ? invoices.length === 1
-                  ? "match"
-                  : "matches"
-                : invoices.length === 1
-                  ? "invoice"
-                  : "invoices"}
-            </span>
-            <span className="hidden sm:inline">
-              {invoices.length}{" "}
-              {invoices.length === 1 ? "invoice" : "invoices"}
-              {searchTerm ? " match this search" : " shown"}
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <p aria-live="polite" className="text-sm font-semibold text-[var(--muted)]">
+            {invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}
+            {searchTerm ? " match this search" : " shown"}
           </p>
-          <div className="xl:hidden">
-            <TableHeaderFilter
-              currentValue={statusFilter}
-              label="Status"
-              options={INVOICE_STATUS_FILTERS}
-              pathname="/dashboard/invoices"
-              query={{
-                q: searchTerm || undefined,
-                sort,
-                direction: sort ? direction : undefined,
-              }}
-              queryKey="status"
-            />
-          </div>
-          <div className="flex items-center gap-1 xl:hidden">
-            <span className="sr-only text-xs font-medium text-slate-500 sm:not-sr-only">
-              Sort
-            </span>
+          <div className="flex items-center gap-2">
             <TableHeaderSort
               currentDirection={direction}
               currentSort={sort}
               label="invoice number"
               pathname="/dashboard/invoices"
-              query={{ q: searchTerm || undefined, status: statusFilter }}
+              query={{ q: searchTerm || undefined, status: statusFilter, group: groupByCustomer ? "customer" : undefined }}
               sortKey="invoice"
             />
+            <Link
+              aria-label="Export invoice register as PDF"
+              className="native-press inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#c5e7ff] px-4 text-sm font-bold text-[#001e2c] transition hover:brightness-95"
+              download
+              href={downloadHref}
+              title="Export invoice register as PDF"
+            >
+              <MaterialIcon name="download" size={18} />
+              Export
+            </Link>
           </div>
         </div>
-        <a
-          aria-label="Export invoice register as PDF"
-          className="ml-auto inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-teal-800 px-2.5 py-1.5 text-sm font-semibold text-teal-900 transition hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
-          download
-          href={downloadHref}
-          title="Export invoice register as PDF"
-        >
-          <svg
-            aria-hidden="true"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.8"
-            viewBox="0 0 24 24"
-          >
-            <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-            <path d="M5 17v3h14v-3" />
-          </svg>
-          Export
-        </a>
-      </div>
+        <div aria-label="Filter invoices by status" className="m3-filter-chip-row flex flex-wrap gap-2">
+          {INVOICE_STATUS_FILTERS.map((filter) => (
+            <Link
+              aria-current={statusFilter === filter.value ? "page" : undefined}
+              className={`m3-filter-chip inline-flex min-h-9 items-center px-4 text-sm font-semibold transition hover:bg-[var(--surface-container-high)] ${
+                statusFilter === filter.value
+                  ? "bg-[#c5e7ff] text-[#001e2c]"
+                  : "text-[var(--ink)]"
+              }`}
+              href={getInvoiceFilterHref({
+                searchTerm,
+                status: statusFilter,
+                sort,
+                direction,
+                groupByCustomer,
+                nextStatus: filter.value,
+              })}
+              key={filter.value}
+            >
+              {filter.label}
+            </Link>
+          ))}
+        </div>
 
       <InvoiceTable
-        invoices={invoices}
+        invoices={
+          groupByCustomer
+            ? [...invoices].sort(
+                (left, right) =>
+                  left.customerName.localeCompare(right.customerName) ||
+                  left.customerNumber.localeCompare(right.customerNumber) ||
+                  right.issuedAt.localeCompare(left.issuedAt),
+              )
+            : invoices
+        }
+        canRecordPayments={canRecordPayments}
         searchTerm={searchTerm}
         statusFilter={statusFilter}
         sort={sort}
         direction={direction}
+        groupByCustomer={groupByCustomer}
       />
 
       {invoices.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="rounded-2xl bg-[var(--surface-container)] p-8 text-center">
+          <h2 className="text-base font-bold text-[var(--ink)]">
             {searchTerm || statusFilter !== "all"
               ? "No matching invoices"
               : "No invoices yet"}
           </h2>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[var(--muted)]">
             {searchTerm || statusFilter !== "all"
               ? "Try a different invoice number, customer, account, or meter."
               : "Invoices will appear here after an accepted meter reading generates a bill."}
           </p>
         </div>
       ) : (
-        <div className="space-y-3 xl:hidden">
-          {invoices.map((invoice) => (
-            <InvoiceCard invoice={invoice} key={invoice.id} />
-          ))}
+        <div className="space-y-5 lg:hidden">
+          {groupByCustomer
+            ? getInvoicesByCustomer(
+                [...invoices].sort(
+                  (left, right) =>
+                    left.customerName.localeCompare(right.customerName) ||
+                    left.customerNumber.localeCompare(right.customerNumber) ||
+                    right.issuedAt.localeCompare(left.issuedAt),
+                ),
+              ).map((group) => (
+                <section aria-label={`Invoices for ${group.customerName}`} key={group.customerNumber}>
+                  <h2 className="mb-2 px-1 text-sm font-bold text-[var(--muted)]">
+                    {group.customerName} · {group.invoices.length}{" "}
+                    {group.invoices.length === 1 ? "invoice" : "invoices"}
+                  </h2>
+                  <div className="space-y-3">
+                    {group.invoices.map((invoice) => (
+                      <InvoiceCard
+                        canRecordPayments={canRecordPayments}
+                        invoice={invoice}
+                        key={invoice.id}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))
+            : invoices.map((invoice) => (
+                <InvoiceCard
+                  canRecordPayments={canRecordPayments}
+                  invoice={invoice}
+                  key={invoice.id}
+                />
+              ))}
         </div>
       )}
+      </div>
     </section>
   );
 }

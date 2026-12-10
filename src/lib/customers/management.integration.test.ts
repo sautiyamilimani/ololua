@@ -796,6 +796,7 @@ test("customer email cannot change with an active portal link", async () => {
     .where(eq(customers.id, linkedCustomerId))
     .limit(1);
   assert.ok(linkedCustomer);
+  assert.ok(linkedCustomer.email);
   const linkedPortalUserId = await createPortalUser(linkedCustomer.email, "active");
   await db.insert(customerUserAccess).values({
     userId: linkedPortalUserId,

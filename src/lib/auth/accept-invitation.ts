@@ -40,8 +40,8 @@ export type InvitationAcceptanceResult =
   | { kind: "invalid" }
   | { kind: "password-policy" };
 
-function emailsMatch(first: string, second: string): boolean {
-  return first.trim().toLowerCase() === second.trim().toLowerCase();
+function emailsMatch(first: string | null, second: string): boolean {
+  return first !== null && first.trim().toLowerCase() === second.trim().toLowerCase();
 }
 
 function passwordCharacterCount(password: string): number {
@@ -161,7 +161,7 @@ export async function acceptInvitation(
 
   return db.transaction(async (transaction) => {
     let customer:
-      | { id: string; email: string; emailVerifiedAt: Date | null }
+      | { id: string; email: string | null; emailVerifiedAt: Date | null }
       | undefined;
     if (snapshot.customerId !== null) {
       [customer] = await transaction

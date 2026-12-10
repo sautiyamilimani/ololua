@@ -11,7 +11,7 @@ type CustomerWorkspaceActionsProps = {
   customerType: "individual" | "business";
   fullName: string;
   phone: string;
-  email: string;
+  email: string | null;
   notes: string | null;
   status: "active" | "inactive";
   customerNumber: string;

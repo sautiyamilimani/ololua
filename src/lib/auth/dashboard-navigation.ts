@@ -6,6 +6,7 @@ import {
   staffCustomerAccess,
 } from "@/lib/db/schema";
 import {
+  CUSTOMER_READ_PERMISSION,
   METER_READ_PERMISSION,
   READINGS_SUBMIT_PERMISSION,
   userHasPermission,
@@ -22,13 +23,15 @@ type ActiveSessionLike = {
 };
 
 export async function getDashboardShellNavigation(session: ActiveSessionLike) {
-  const [canReadMeters, canSubmitReadings] =
+  const [canReadMeters, canSubmitReadings, canRecordPayments, canReadCustomers] =
     session.user.accountType === "staff"
       ? await Promise.all([
           userHasPermission(session.user.id, METER_READ_PERMISSION),
           userHasPermission(session.user.id, READINGS_SUBMIT_PERMISSION),
+          userHasPermission(session.user.id, "payments.record"),
+          userHasPermission(session.user.id, CUSTOMER_READ_PERMISSION),
         ])
-      : [false, false];
+      : [false, false, false, false];
 
   const personalCustomerAccess =
     session.user.accountType === "staff"
@@ -75,8 +78,10 @@ export async function getDashboardShellNavigation(session: ActiveSessionLike) {
 
   return {
     canManageStaffAccounts: session.canManageStaffAccounts,
+    canReadCustomers,
     canReadMeters,
     canAccessMeterReadings: canReadMeters || canSubmitReadings,
+    canRecordPayments,
     hasPersonalCustomerAccount: personalCustomerAccess !== undefined,
     bottomNavVariant,
     fullName: session.user.fullName,

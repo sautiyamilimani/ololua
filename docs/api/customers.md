@@ -73,23 +73,23 @@ Creates a customer. The client supplies these fields:
 }
 ```
 
-`customerType` must be `individual` or `business`. Name is required and limited to 150 characters, phone is required and limited to 20 characters, and email is required and limited to 254 characters. Email is trimmed and lowercased before storage. `notes` accepts a string or `null`. Unknown fields, including `customerNumber`, `status`, `physicalAddress`, and `locationDescription`, are rejected.
+`customerType` must be `individual` or `business`. Name is required and limited to 150 characters, phone is required and limited to 20 characters, and email is optional. When supplied, email must be valid and no longer than 254 characters; it is trimmed and lowercased before storage. An omitted, `null`, or blank email is stored as `null`. `notes` accepts a string or `null`. Unknown fields, including `customerNumber`, `status`, `physicalAddress`, and `locationDescription`, are rejected.
 
 The server generates `customerNumber` from a PostgreSQL sequence as `OLO-` plus at least six zero-padded digits. The initial status is always `active`. The sequence is concurrency-safe; gaps are expected and permitted after failed or rolled-back creates.
 
-Success returns HTTP `201` with the customer ID, generated number, and active status. Creating a customer does not create a portal user or invitation. New customer records start with an unverified email address; they may remain without portal access indefinitely.
+Success returns HTTP `201` with the customer ID, generated number, and active status. Creating a customer does not create a portal user or invitation. New customer records start with an unverified email address; the email may be absent, and the customer may remain without portal access indefinitely. Customer email remains case-insensitively unique when supplied; PostgreSQL permits multiple `NULL` values in the unique index.
 
-Selecting the invitation option after registration, or inviting from the Invitations page, immediately creates a pending invitation through `POST /api/auth/invitations`. No separate verification-code email is required. When the customer accepts the invitation and sets a password, the acceptance transaction verifies both the portal user's email and the customer record's email.
+Selecting the invitation option after registration, or inviting from the account workspace, immediately creates a pending invitation through `POST /api/auth/invitations`. A customer must have a valid email address before an invitation or email-verification request can be issued. No separate verification-code email is required for invitation acceptance. When the customer accepts the invitation and sets a password, the acceptance transaction verifies both the portal user's email and the customer record's email.
 
 ## `PATCH /api/customers/{customerId}`
 
-Accepts one or more of `customerType`, `fullName`, `phone`, `email`, `notes`, and `status`. The customer number is immutable. Status must be `active` or `inactive`; changing it updates only the customer record and does not change a linked portal user's login or sessions.
+Accepts one or more of `customerType`, `fullName`, `phone`, `email`, `notes`, and `status`. The customer number is immutable. Status must be `active` or `inactive`; changing it updates only the customer record and does not change a linked portal user's login or sessions. Email may be a valid address, `null`, or blank; clearing it stores `null`.
 
-Changing an email resets `emailVerifiedAt` to `null`. Any pending invitation is revoked automatically, its queued email is canceled, and its still-invited portal user is updated to the corrected address. A verification code is optional; accepting a new invitation will verify the corrected address. An active portal-user link blocks the edit with `409 CUSTOMER_EMAIL_CHANGE_RESTRICTED`; revoke that link first. Duplicate customer or user email addresses return `409 CUSTOMER_CONFLICT`.
+Changing or clearing an email resets `emailVerifiedAt` to `null`. Any pending invitation is revoked automatically and its queued email is canceled. When changing to another address, the still-invited portal user is updated to the corrected address; when clearing the address, the revoked invitation's user and history are retained with the original email. A verification code is optional; accepting a new invitation will verify the corrected address. An active portal-user link blocks changing or clearing the email with `409 CUSTOMER_EMAIL_CHANGE_RESTRICTED`; revoke that link first. Duplicate customer or user email addresses return `409 CUSTOMER_CONFLICT`.
 
 ## `POST /api/customers/{customerId}/email-verification`
 
-Requires a customer manager session, JSON, and the standard CSRF headers. The code request body is `{"action":"request"}`. This queues a six-digit code to the current customer email, valid for 10 minutes. A new request invalidates earlier codes. The response is `202` with `emailQueued`, `emailSent`, and `emailSendingEnabled`; queueing does not mean delivery succeeded.
+Requires a customer manager session, JSON, and the standard CSRF headers. The code request body is `{"action":"request"}`. This queues a six-digit code to the current customer email, valid for 10 minutes. A new request invalidates earlier codes. A customer without an email receives `400 CUSTOMER_EMAIL_REQUIRED`. The response is `202` with `emailQueued`, `emailSent`, and `emailSendingEnabled`; queueing does not mean delivery succeeded.
 
 Verify with `{"action":"verify","code":"123456"}`. Successful verification stores `emailVerifiedAt`, records an audit event, and returns `emailVerified: true`. Codes are compared using a keyed hash, expire after 10 minutes, and are limited to five attempts. Request and verify attempts are rate-limited.
 

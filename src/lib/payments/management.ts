@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   auditLogs,
@@ -7,6 +7,8 @@ import {
   customerMeterBillings,
   customerMeterPaymentAllocations,
   customerMeterPayments,
+  meterAssignments,
+  meterReadings,
   permissions,
   rolePermissions,
   roles,
@@ -17,6 +19,11 @@ import {
 import { getSessionPolicy, type SessionPolicy } from "@/lib/auth/policy";
 import { hashOpaqueToken } from "@/lib/auth/token";
 import type { RecordPaymentInput } from "./input";
+import {
+  calculateInvoiceBalance,
+  getInvoiceSettlement,
+  getStoredInvoiceStatus,
+} from "./invoice-settlement";
 import { centsToMoney, moneyToCents } from "./state";
 
 export type RecordPaymentResult =
@@ -24,22 +31,47 @@ export type RecordPaymentResult =
       kind: "success";
       paymentId: string;
       receiptNumber: string;
+      paymentStatus: "PENDING" | "COMPLETED" | "FAILED" | "REVERSED";
+      paidAt: Date;
+      invoiceId: string;
       allocatedAmount: string;
       unallocatedAmount: string;
+      outstandingAmount: string;
+      invoiceStatus: "UNPAID" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
+      replayed: boolean;
       sessionPolicy: SessionPolicy;
     }
   | { kind: "unauthenticated" }
   | { kind: "forbidden" }
-  | { kind: "account-not-found" }
-  | { kind: "account-not-active" }
-  | { kind: "invalid-allocation" }
+  | { kind: "invoice-not-found" }
+  | { kind: "invoice-not-payable" }
+  | { kind: "invalid-request" }
   | { kind: "duplicate-external-reference" }
-  | { kind: "conflict" };
+  | { kind: "idempotency-key-reused" };
 
-type DatabaseTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type PaymentDatabaseTransaction = Parameters<
+  Parameters<typeof db.transaction>[0]
+>[0];
 
-async function authorizePaymentRecorder(
-  transaction: DatabaseTransaction,
+type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "REVERSED";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
+function getPaymentStatus(status: string): PaymentStatus {
+  if (
+    status === "PENDING" ||
+    status === "COMPLETED" ||
+    status === "FAILED" ||
+    status === "REVERSED"
+  ) {
+    return status;
+  }
+  throw new Error("A payment has an unsupported status.");
+}
+
+export async function authorizePaymentRecorder(
+  transaction: PaymentDatabaseTransaction,
   sessionToken: string,
   now: Date,
 ) {
@@ -108,37 +140,142 @@ async function authorizePaymentRecorder(
   return { kind: "authorized" as const, actorId: actor.id, policy };
 }
 
-async function getAllocatedCents(
-  transaction: DatabaseTransaction,
-  billingId: string,
-): Promise<bigint> {
-  const result = await transaction.execute<{ allocated: string }>(
-    sql`
-      SELECT (
-        COALESCE((
-          SELECT SUM("allocated_amount")
-          FROM "customer_meter_payment_allocations"
-          WHERE "billing_id" = ${billingId}
-        ), 0)
-        -
-        COALESCE((
-          SELECT SUM("reversed_amount")
-          FROM "payment_allocation_reversals"
-          WHERE "billing_id" = ${billingId}
-        ), 0)
-      )::text AS allocated
-    `,
+function isMatchingPaymentRequest(
+  payment: {
+    amount: string;
+    paymentMethod: string;
+    externalReference: string | null;
+    payerPhone: string | null;
+    notes: string | null;
+  },
+  allocation: { billingId: string; allocatedAmount: string } | undefined,
+  invoiceId: string,
+  input: RecordPaymentInput,
+): boolean {
+  return (
+    payment.amount === input.amount &&
+    payment.paymentMethod === input.paymentMethod &&
+    payment.externalReference === input.externalReference &&
+    payment.payerPhone === input.payerPhone &&
+    payment.notes === input.notes &&
+    allocation?.billingId === invoiceId
   );
-  return moneyToCents(result.rows[0]?.allocated ?? "0.00") ?? BigInt(0);
+}
+
+async function getIdempotentReplay(
+  transaction: PaymentDatabaseTransaction,
+  idempotencyKey: string,
+  invoiceId: string,
+  input: RecordPaymentInput,
+  sessionPolicy: SessionPolicy,
+): Promise<RecordPaymentResult | null> {
+  const [payment] = await transaction
+    .select({
+      id: customerMeterPayments.id,
+      receiptNumber: customerMeterPayments.receiptNumber,
+      status: customerMeterPayments.status,
+      paidAt: customerMeterPayments.paidAt,
+      amount: customerMeterPayments.amount,
+      paymentMethod: customerMeterPayments.paymentMethod,
+      externalReference: customerMeterPayments.externalReference,
+      payerPhone: customerMeterPayments.payerPhone,
+      notes: customerMeterPayments.notes,
+    })
+    .from(customerMeterPayments)
+    .where(eq(customerMeterPayments.idempotencyKey, idempotencyKey))
+    .limit(1)
+    .for("update");
+  if (!payment) return null;
+
+  const allocations = await transaction
+    .select({
+      billingId: customerMeterPaymentAllocations.billingId,
+      allocatedAmount: customerMeterPaymentAllocations.allocatedAmount,
+    })
+    .from(customerMeterPaymentAllocations)
+    .where(eq(customerMeterPaymentAllocations.paymentId, payment.id));
+  const allocation = allocations.length === 1 ? allocations[0] : undefined;
+  if (
+    !allocation ||
+    payment.paidAt === null ||
+    !isMatchingPaymentRequest(payment, allocation, invoiceId, input)
+  ) {
+    return { kind: "idempotency-key-reused" };
+  }
+
+  const [invoice] = await transaction
+    .select({
+      id: customerMeterBillings.id,
+      totalAmount: customerMeterBillings.totalAmount,
+      status: customerMeterBillings.status,
+    })
+    .from(customerMeterBillings)
+    .where(eq(customerMeterBillings.id, invoiceId))
+    .limit(1)
+    .for("update");
+  if (!invoice) {
+    throw new Error("An idempotent payment refers to a missing invoice.");
+  }
+
+  const settlement = await getInvoiceSettlement(transaction, invoice.id);
+  const balance = calculateInvoiceBalance(invoice.totalAmount, settlement);
+  const paymentAmount = moneyToCents(payment.amount);
+  const allocatedAmount = moneyToCents(allocation.allocatedAmount);
+  if (paymentAmount === null || allocatedAmount === null) {
+    throw new Error("An idempotent payment contains an invalid amount.");
+  }
+  const outstandingCents =
+    invoice.status === "CANCELLED" || balance.outstandingCents <= BigInt(0)
+      ? BigInt(0)
+      : balance.outstandingCents;
+
+  return {
+    kind: "success",
+    paymentId: payment.id,
+    receiptNumber: payment.receiptNumber,
+    paymentStatus: getPaymentStatus(payment.status),
+    paidAt: payment.paidAt,
+    invoiceId,
+    allocatedAmount: centsToMoney(allocatedAmount),
+    unallocatedAmount: centsToMoney(paymentAmount - allocatedAmount),
+    outstandingAmount: centsToMoney(outstandingCents),
+    invoiceStatus:
+      invoice.status === "CANCELLED"
+        ? "CANCELLED"
+        : getStoredInvoiceStatus(balance.outstandingCents, balance.settledCents),
+    replayed: true,
+    sessionPolicy,
+  };
+}
+
+export async function nextPaymentReceiptNumber(
+  transaction: PaymentDatabaseTransaction,
+): Promise<string> {
+  const sequenceResult = await transaction.execute<{ next_value: string }>(
+    sql`SELECT nextval('public.customer_meter_payments_receipt_number_seq')::text AS next_value`,
+  );
+  const nextValue = sequenceResult.rows[0]?.next_value;
+  if (!nextValue || !/^\d+$/u.test(nextValue)) {
+    throw new Error("Payment receipt number sequence returned an invalid value.");
+  }
+  return `OLO-RCP-${nextValue.padStart(6, "0")}`;
 }
 
 export async function recordPayment(
   sessionToken: string,
+  invoiceId: string,
+  idempotencyKey: string,
   input: RecordPaymentInput,
 ): Promise<RecordPaymentResult> {
-  const now = new Date();
   const paymentAmount = moneyToCents(input.amount);
-  if (paymentAmount === null) return { kind: "invalid-allocation" };
+  if (
+    !UUID_PATTERN.test(invoiceId) ||
+    !UUID_PATTERN.test(idempotencyKey) ||
+    paymentAmount === null ||
+    paymentAmount <= BigInt(0)
+  ) return { kind: "invalid-request" };
+
+  const now = new Date();
 
   try {
     return await db.transaction(async (transaction) => {
@@ -149,29 +286,103 @@ export async function recordPayment(
       );
       if (authorization.kind !== "authorized") return authorization;
 
-      const [account] = await transaction
-        .select({ id: customerMeterAccounts.id, status: customerMeterAccounts.status })
-        .from(customerMeterAccounts)
-        .where(eq(customerMeterAccounts.id, input.customerMeterAccountId))
+      await transaction.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0))`,
+      );
+      const replay = await getIdempotentReplay(
+        transaction,
+        idempotencyKey,
+        invoiceId,
+        input,
+        authorization.policy,
+      );
+      if (replay) return replay;
+
+      const [invoice] = await transaction
+        .select({
+          id: customerMeterBillings.id,
+          customerMeterAccountId: customerMeterBillings.customerMeterAccountId,
+          meterReadingId: customerMeterBillings.meterReadingId,
+          totalAmount: customerMeterBillings.totalAmount,
+          status: customerMeterBillings.status,
+        })
+        .from(customerMeterBillings)
+        .where(eq(customerMeterBillings.id, invoiceId))
         .limit(1)
         .for("update");
-      if (!account) return { kind: "account-not-found" as const };
-      if (account.status !== "ACTIVE") return { kind: "account-not-active" as const };
-
-      const sequenceResult = await transaction.execute<{ next_value: string }>(
-        sql`SELECT nextval('public.customer_meter_payments_receipt_number_seq')::text AS next_value`,
-      );
-      const nextValue = sequenceResult.rows[0]?.next_value;
-      if (!nextValue || !/^\d+$/u.test(nextValue)) {
-        throw new Error("Payment receipt number sequence returned an invalid value.");
+      if (!invoice) return { kind: "invoice-not-found" as const };
+      if (invoice.status === "CANCELLED") {
+        return { kind: "invoice-not-payable" as const };
       }
-      const receiptNumber = `OLO-RCP-${nextValue.padStart(6, "0")}`;
+
+      const [reading] = await transaction
+        .select({ meterAssignmentId: meterReadings.meterAssignmentId })
+        .from(meterReadings)
+        .where(eq(meterReadings.id, invoice.meterReadingId))
+        .limit(1)
+        .for("update");
+      if (!reading) {
+        throw new Error("An invoice refers to a missing meter reading.");
+      }
+
+      const [assignment] = await transaction
+        .select({
+          id: meterAssignments.id,
+          customerMeterAccountId: meterAssignments.customerMeterAccountId,
+        })
+        .from(meterAssignments)
+        .where(eq(meterAssignments.id, reading.meterAssignmentId))
+        .limit(1)
+        .for("update");
+      if (!assignment) {
+        throw new Error("An invoice reading refers to a missing meter assignment.");
+      }
+      if (assignment.customerMeterAccountId !== invoice.customerMeterAccountId) {
+        throw new Error("The invoice and meter reading refer to different accounts.");
+      }
+
+      const [account] = await transaction
+        .select({
+          id: customerMeterAccounts.id,
+          status: customerMeterAccounts.status,
+        })
+        .from(customerMeterAccounts)
+        .where(eq(customerMeterAccounts.id, invoice.customerMeterAccountId))
+        .limit(1)
+        .for("update");
+      if (!account) {
+        throw new Error("An invoice refers to a missing service account.");
+      }
+      if (account.status !== "ACTIVE") {
+        return { kind: "invoice-not-payable" as const };
+      }
+
+      const currentSettlement = await getInvoiceSettlement(
+        transaction,
+        invoice.id,
+      );
+      const currentBalance = calculateInvoiceBalance(
+        invoice.totalAmount,
+        currentSettlement,
+      );
+      if (currentBalance.outstandingCents <= BigInt(0)) {
+        return { kind: "invoice-not-payable" as const };
+      }
+
+      const allocationCents =
+        paymentAmount < currentBalance.outstandingCents
+          ? paymentAmount
+          : currentBalance.outstandingCents;
+      const unallocatedCents = paymentAmount - allocationCents;
+
+      const receiptNumber = await nextPaymentReceiptNumber(transaction);
 
       const [payment] = await transaction
         .insert(customerMeterPayments)
         .values({
           receiptNumber,
           externalReference: input.externalReference,
+          idempotencyKey,
           customerMeterAccountId: account.id,
           amount: input.amount,
           paymentMethod: input.paymentMethod,
@@ -183,138 +394,59 @@ export async function recordPayment(
           createdAt: now,
           updatedAt: now,
         })
+        .onConflictDoNothing({ target: customerMeterPayments.idempotencyKey })
         .returning({ id: customerMeterPayments.id });
 
-      let remaining = paymentAmount;
-      const allocations: Array<{ billingId: string; amount: string }> = [];
-
-      if (input.allocations === null) {
-        const bills = await transaction
-          .select({
-            id: customerMeterBillings.id,
-            totalAmount: customerMeterBillings.totalAmount,
-            status: customerMeterBillings.status,
-            issuedAt: customerMeterBillings.issuedAt,
-          })
-          .from(customerMeterBillings)
-          .where(
-            and(
-              eq(customerMeterBillings.customerMeterAccountId, account.id),
-              ne(customerMeterBillings.status, "PAID"),
-              ne(customerMeterBillings.status, "CANCELLED"),
-            ),
-          )
-          .orderBy(asc(customerMeterBillings.issuedAt), asc(customerMeterBillings.id))
-          .for("update");
-
-        for (const bill of bills) {
-          if (remaining <= BigInt(0)) break;
-          const total = moneyToCents(bill.totalAmount);
-          if (total === null) continue;
-          const allocated = await getAllocatedCents(transaction, bill.id);
-          const outstanding = total - allocated;
-          if (outstanding <= BigInt(0)) continue;
-          const applied = remaining < outstanding ? remaining : outstanding;
-          allocations.push({ billingId: bill.id, amount: centsToMoney(applied) });
-          remaining -= applied;
-        }
-      } else {
-        const seen = new Set<string>();
-        let explicitTotal = BigInt(0);
-        for (const requested of input.allocations) {
-          if (seen.has(requested.billingId)) return { kind: "invalid-allocation" as const };
-          seen.add(requested.billingId);
-          const requestedAmount = moneyToCents(requested.amount);
-          if (requestedAmount === null || requestedAmount <= BigInt(0)) {
-            return { kind: "invalid-allocation" as const };
-          }
-          explicitTotal += requestedAmount;
-          if (explicitTotal > paymentAmount) return { kind: "invalid-allocation" as const };
-
-          const [bill] = await transaction
-            .select({
-              id: customerMeterBillings.id,
-              totalAmount: customerMeterBillings.totalAmount,
-              status: customerMeterBillings.status,
-            })
-            .from(customerMeterBillings)
-            .where(eq(customerMeterBillings.id, requested.billingId))
-            .limit(1)
-            .for("update");
-          if (
-            !bill ||
-            bill.status === "PAID" ||
-            bill.status === "CANCELLED"
-          ) return { kind: "invalid-allocation" as const };
-
-          const [billAccount] = await transaction
-            .select({ id: customerMeterBillings.id })
-            .from(customerMeterBillings)
-            .where(
-              and(
-                eq(customerMeterBillings.id, bill.id),
-                eq(customerMeterBillings.customerMeterAccountId, account.id),
-              ),
-            )
-            .limit(1);
-          if (!billAccount) return { kind: "invalid-allocation" as const };
-
-          const total = moneyToCents(bill.totalAmount);
-          const allocated = await getAllocatedCents(transaction, bill.id);
-          if (total === null || requestedAmount > total - allocated) {
-            return { kind: "invalid-allocation" as const };
-          }
-          allocations.push({ billingId: bill.id, amount: requested.amount });
-        }
-        remaining = paymentAmount - explicitTotal;
+      if (!payment) {
+        const duplicate = await getIdempotentReplay(
+          transaction,
+          idempotencyKey,
+          invoiceId,
+          input,
+          authorization.policy,
+        );
+        return duplicate ?? { kind: "idempotency-key-reused" as const };
       }
 
-      for (const allocation of allocations) {
-        await transaction.insert(customerMeterPaymentAllocations).values({
-          paymentId: payment.id,
-          billingId: allocation.billingId,
-          customerMeterAccountId: account.id,
-          allocatedAmount: allocation.amount,
-          createdBy: authorization.actorId,
-          createdAt: now,
-        });
+      await transaction.insert(customerMeterPaymentAllocations).values({
+        paymentId: payment.id,
+        billingId: invoice.id,
+        customerMeterAccountId: account.id,
+        allocatedAmount: centsToMoney(allocationCents),
+        createdBy: authorization.actorId,
+        createdAt: now,
+      });
 
-        const [bill] = await transaction
-          .select({
-            id: customerMeterBillings.id,
-            totalAmount: customerMeterBillings.totalAmount,
-          })
-          .from(customerMeterBillings)
-          .where(eq(customerMeterBillings.id, allocation.billingId))
-          .limit(1)
-          .for("update");
-        if (!bill) continue;
-        const total = moneyToCents(bill.totalAmount);
-        const allocated = await getAllocatedCents(transaction, bill.id);
-        if (total === null) continue;
-        const nextStatus =
-          allocated >= total
-            ? "PAID"
-            : allocated > BigInt(0)
-              ? "PARTIALLY_PAID"
-              : "UNPAID";
-        await transaction
-          .update(customerMeterBillings)
-          .set({ status: nextStatus, updatedAt: now })
-          .where(eq(customerMeterBillings.id, bill.id));
-      }
-
-      if (remaining > BigInt(0)) {
+      if (unallocatedCents > BigInt(0)) {
         await transaction.insert(customerAccountCreditEntries).values({
           customerMeterAccountId: account.id,
+          creditScope: "METER_ASSIGNMENT",
+          meterAssignmentId: assignment.id,
           entryType: "PAYMENT_CREDIT",
-          amount: centsToMoney(remaining),
+          amount: centsToMoney(unallocatedCents),
           paymentId: payment.id,
           idempotencyKey: `payment-credit:${payment.id}`,
           createdBy: authorization.actorId,
           createdAt: now,
         });
       }
+
+      const updatedSettlement = await getInvoiceSettlement(
+        transaction,
+        invoice.id,
+      );
+      const updatedBalance = calculateInvoiceBalance(
+        invoice.totalAmount,
+        updatedSettlement,
+      );
+      const invoiceStatus = getStoredInvoiceStatus(
+        updatedBalance.outstandingCents,
+        updatedBalance.settledCents,
+      );
+      await transaction
+        .update(customerMeterBillings)
+        .set({ status: invoiceStatus, updatedAt: now })
+        .where(eq(customerMeterBillings.id, invoice.id));
 
       await transaction.insert(auditLogs).values({
         actorUserId: authorization.actorId,
@@ -324,10 +456,17 @@ export async function recordPayment(
         oldValues: null,
         newValues: {
           receiptNumber,
+          invoiceId: invoice.id,
+          meterAssignmentId: assignment.id,
           amount: input.amount,
           paymentMethod: input.paymentMethod,
-          allocations,
-          unallocatedAmount: centsToMoney(remaining),
+          allocatedAmount: centsToMoney(allocationCents),
+          unallocatedAmount: centsToMoney(unallocatedCents),
+          outstandingAmount: centsToMoney(
+            updatedBalance.outstandingCents > BigInt(0)
+              ? updatedBalance.outstandingCents
+              : BigInt(0),
+          ),
         },
         createdAt: now,
       });
@@ -336,8 +475,18 @@ export async function recordPayment(
         kind: "success",
         paymentId: payment.id,
         receiptNumber,
-        allocatedAmount: centsToMoney(paymentAmount - remaining),
-        unallocatedAmount: centsToMoney(remaining),
+        paymentStatus: "COMPLETED",
+        paidAt: now,
+        invoiceId: invoice.id,
+        allocatedAmount: centsToMoney(allocationCents),
+        unallocatedAmount: centsToMoney(unallocatedCents),
+        outstandingAmount: centsToMoney(
+          updatedBalance.outstandingCents > BigInt(0)
+            ? updatedBalance.outstandingCents
+            : BigInt(0),
+        ),
+        invoiceStatus,
+        replayed: false,
         sessionPolicy: authorization.policy,
       };
     });
@@ -349,11 +498,10 @@ export async function recordPayment(
       typeof error.cause === "object" &&
       error.cause !== null &&
       "constraint" in error.cause &&
-      typeof error.cause.constraint === "string"
+      typeof error.cause.constraint === "string" &&
+      error.cause.constraint === "customer_meter_payments_external_reference_unique"
     ) {
-      if (
-        error.cause.constraint === "customer_meter_payments_external_reference_unique"
-      ) return { kind: "duplicate-external-reference" };
+      return { kind: "duplicate-external-reference" };
     }
     throw error;
   }

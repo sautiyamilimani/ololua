@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, asc, desc, eq, ilike, isNotNull, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { MeterCreateForm } from "@/components/meters/meter-form";
 import {
   customerMeterAccounts,
   customers,
@@ -21,7 +22,8 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/auth/session-token";
 import { MeterDirectoryFilter } from "@/components/meters/meter-directory-filter";
-import { TableHeaderFilter } from "@/components/tables/table-header-filter";
+import { MaterialIcon } from "@/components/ui/material-icon";
+import { ResponsiveCreatePanel } from "@/components/ui/responsive-create-panel";
 import {
   getTableAriaSort,
   TableHeaderSort,
@@ -60,9 +62,9 @@ export default async function MetersPage({
     await userHasPermission(session.user.id, METER_READ_PERMISSION);
   if (!canRead) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="app-card p-6">
         <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Meters</h1>
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="mt-3 text-sm text-[var(--muted)]">
           You do not have permission to view meters.
         </p>
       </section>
@@ -90,7 +92,12 @@ export default async function MetersPage({
   const direction = params.direction === "desc" ? "desc" : "asc";
   const escapedSearch = searchTerm.replace(/[\\%_]/gu, "\\$&");
   const searchCondition = escapedSearch
-    ? or(ilike(meters.serialNumber, `%${escapedSearch}%`))
+    ? or(
+        ilike(meters.serialNumber, `%${escapedSearch}%`),
+        ilike(customers.fullName, `%${escapedSearch}%`),
+        ilike(customerMeterAccounts.accountNumber, `%${escapedSearch}%`),
+        ilike(meterAssignments.locationDescription, `%${escapedSearch}%`),
+      )
     : undefined;
   const statusCondition =
     statusFilter === "active"
@@ -122,6 +129,7 @@ export default async function MetersPage({
       assignedCustomerName: customers.fullName,
       assignedCustomerIsTrashed: customers.isTrashed,
       assignedAccountNumber: customerMeterAccounts.accountNumber,
+      assignmentLocation: meterAssignments.locationDescription,
     })
     .from(meters)
     .leftJoin(
@@ -144,59 +152,47 @@ export default async function MetersPage({
     .limit(100);
 
   return (
-    <section
-      aria-labelledby="meters-title"
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
-    >
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <section aria-labelledby="meters-title" className="mx-auto w-full max-w-7xl space-y-5">
+      <header className="px-1">
         <div>
-          <p className="mb-2 text-sm font-semibold text-teal-800">Assets</p>
-          <h1 className="sr-only text-2xl font-semibold tracking-tight text-slate-950 lg:not-sr-only" id="meters-title">
+          <h1
+            className="sr-only text-2xl font-bold tracking-tight text-[var(--ink)] lg:not-sr-only"
+            id="meters-title"
+          >
             Meters
           </h1>
         </div>
-        {canManage && (
-          <Link
-            className="min-h-11 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white"
-            href="/dashboard/meters/new"
-          >
-            Add meter
-          </Link>
-        )}
       </header>
 
-      <MeterDirectoryFilter
-        assignmentFilter={assignmentFilter}
-        direction={direction}
-        searchTerm={searchTerm}
-        sort={sort}
-        statusFilter={statusFilter}
-      />
-      <div className="mb-3 flex items-center gap-2 sm:hidden">
-        <span className="text-xs font-medium text-slate-500">
-          Filter assignment
-        </span>
-        <TableHeaderFilter
-          currentValue={assignmentFilter}
-          label="Assignment"
-          options={[
-            { value: "all", label: "All assignments" },
-            { value: "assigned", label: "Assigned" },
-            { value: "unassigned", label: "Unassigned" },
-          ]}
-          pathname="/dashboard/meters"
-          query={{ q: searchTerm || undefined, status: statusFilter, sort, direction }}
-          queryKey="assignment"
-        />
-      </div>
+      {canManage && (
+        <ResponsiveCreatePanel
+          description="Add a physical meter record. New meters start as active."
+          title="Add a meter"
+        >
+          <MeterCreateForm />
+        </ResponsiveCreatePanel>
+      )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[260px] table-fixed text-left sm:min-w-[520px] sm:table-auto md:min-w-[640px]">
+      <section
+        aria-label="Meter directory"
+        className="rounded-[18px] bg-[var(--surface-container-low)] p-4 shadow-[var(--shadow-soft)] sm:p-5"
+      >
+        <MeterDirectoryFilter
+          key={`${searchTerm}-${statusFilter}-${assignmentFilter}-${sort}-${direction}`}
+          assignmentFilter={assignmentFilter}
+          direction={direction}
+          resultCount={rows.length}
+          searchTerm={searchTerm}
+          sort={sort}
+          statusFilter={statusFilter}
+        />
+        <div className="m3-table-wrap hidden lg:block">
+          <table className="m3-table min-w-[720px] text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-100 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <tr className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
               <th
                 aria-sort={getTableAriaSort("serial", sort, direction)}
-                className="px-3 py-3"
+                className="px-3 py-2"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span>Serial number</span>
@@ -216,86 +212,56 @@ export default async function MetersPage({
               </th>
               <th
                 aria-sort={getTableAriaSort("status", sort, direction)}
-                className="w-24 px-3 py-3 sm:w-auto"
+                className="w-32 px-3 py-2"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span>Status</span>
-                  <div className="flex items-center">
-                    <span className="hidden sm:inline-flex">
-                      <TableHeaderSort
-                        currentDirection={direction}
-                        currentSort={sort}
-                        label="status"
-                        pathname="/dashboard/meters"
-                        query={{
-                          q: searchTerm || undefined,
-                          status: statusFilter,
-                          assignment: assignmentFilter,
-                        }}
-                        sortKey="status"
-                      />
-                    </span>
-                    <TableHeaderFilter
-                      currentValue={statusFilter}
-                      label="Status"
-                      options={[
-                        { value: "all", label: "All statuses" },
-                        { value: "active", label: "Active" },
-                        { value: "defective", label: "Defective" },
-                      ]}
-                      pathname="/dashboard/meters"
-                      query={{ q: searchTerm || undefined, assignment: assignmentFilter, sort, direction }}
-                      queryKey="status"
-                    />
-                  </div>
+                  <TableHeaderSort
+                    currentDirection={direction}
+                    currentSort={sort}
+                    label="status"
+                    pathname="/dashboard/meters"
+                    query={{
+                      q: searchTerm || undefined,
+                      status: statusFilter,
+                      assignment: assignmentFilter,
+                    }}
+                    sortKey="status"
+                  />
                 </div>
               </th>
               <th
                 aria-sort={getTableAriaSort("assigned", sort, direction)}
-                className="hidden px-3 py-3 sm:table-cell"
+                className="px-3 py-2"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span>Assigned to</span>
-                  <div className="flex items-center">
-                    <TableHeaderSort
-                      currentDirection={direction}
-                      currentSort={sort}
-                      label="assigned customer"
-                      pathname="/dashboard/meters"
-                      query={{
-                        q: searchTerm || undefined,
-                        status: statusFilter,
-                        assignment: assignmentFilter,
-                      }}
-                      sortKey="assigned"
-                    />
-                    <TableHeaderFilter
-                      currentValue={assignmentFilter}
-                      label="Assignment"
-                      options={[
-                        { value: "all", label: "All assignments" },
-                        { value: "assigned", label: "Assigned" },
-                        { value: "unassigned", label: "Unassigned" },
-                      ]}
-                      pathname="/dashboard/meters"
-                      query={{ q: searchTerm || undefined, status: statusFilter, sort, direction }}
-                      queryKey="assignment"
-                    />
-                  </div>
+                  <TableHeaderSort
+                    currentDirection={direction}
+                    currentSort={sort}
+                    label="assigned customer"
+                    pathname="/dashboard/meters"
+                    query={{
+                      q: searchTerm || undefined,
+                      status: statusFilter,
+                      assignment: assignmentFilter,
+                    }}
+                    sortKey="assigned"
+                  />
                 </div>
               </th>
-              <th className="w-12 px-1 py-4 text-center">
-                <span className="sr-only">Actions</span>
+              <th className="w-20 px-3 py-2 text-right" scope="col">
+                Actions
               </th>
-              </tr>
+            </tr>
           </thead>
           {rows.length > 0 && (
             <tbody>
               {rows.map((meter) => (
-                <tr className="border-b border-slate-100 text-sm text-slate-700 transition-colors last:border-0 hover:bg-slate-50/70" key={meter.id}>
+                <tr className="text-[var(--ink)]" key={meter.id}>
                   <td className="px-3 py-4">
                     <Link
-                      className="font-mono text-sm font-semibold text-teal-900 underline-offset-4 hover:underline"
+                      className="font-mono text-sm font-bold text-[var(--blue)] underline-offset-4 hover:underline"
                       href={`/dashboard/meters/${meter.id}`}
                     >
                       {meter.serialNumber}
@@ -305,42 +271,48 @@ export default async function MetersPage({
                     <span
                       className={
                         meter.status === "ACTIVE"
-                          ? "inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
-                          : "inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800"
+                          ? "inline-flex rounded-full bg-[var(--ok-bg)] px-3 py-1 text-xs font-bold text-[var(--ok)]"
+                          : "inline-flex rounded-full bg-[var(--err-bg)] px-3 py-1 text-xs font-bold text-[var(--err)]"
                       }
                     >
                       {meter.status === "ACTIVE" ? "Active" : "Defective"}
                     </span>
                   </td>
-                  <td className="hidden max-w-56 px-3 py-4 sm:table-cell">
+                  <td className="max-w-64 px-3 py-4">
                     {meter.assignedCustomerName && meter.assignedAccountNumber ? (
                       <div className="flex flex-col items-start gap-1">
                         {meter.assignedCustomerIsTrashed ? (
-                          <span className="text-sm font-medium text-slate-700">
+                          <span className="text-sm font-medium text-[var(--ink)]">
                             {meter.assignedCustomerName}
-                            <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                            <span className="ml-2 rounded-full bg-[var(--surface-container-high)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">
                               Trashed
                             </span>
                           </span>
                         ) : (
                           <Link
-                            className="text-sm font-semibold text-teal-900 underline-offset-4 hover:underline"
+                            className="text-sm font-semibold text-[var(--blue)] underline-offset-4 hover:underline"
                             href={`/dashboard/accounts/customers/${meter.assignedCustomerId}`}
                           >
                             {meter.assignedCustomerName}
                           </Link>
                         )}
-                        <span className="font-mono text-xs text-slate-500">
+                        <span className="font-mono text-xs text-[var(--muted)]">
                           {meter.assignedAccountNumber}
                         </span>
+                        {meter.assignmentLocation && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-container)] px-2.5 py-1 text-xs font-medium text-[var(--muted)]">
+                            <MaterialIcon name="location_on" size={14} />
+                            {meter.assignmentLocation}
+                          </span>
+                        )}
                       </div>
                     ) : (
-                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                      <span className="inline-flex rounded-full bg-[var(--surface-container)] px-3 py-1 text-xs font-semibold text-[var(--muted)]">
                         Unassigned
                       </span>
                     )}
                   </td>
-                  <td className="px-1 py-4 text-center">
+                  <td className="px-3 py-4 text-right">
                     <TableRowDetailsLink
                       href={`/dashboard/meters/${meter.id}`}
                       label={`View details for meter ${meter.serialNumber}`}
@@ -352,13 +324,69 @@ export default async function MetersPage({
           )}
         </table>
       </div>
+      <div className="space-y-3 lg:hidden">
+        {rows.map((meter) => (
+          <article
+            className="rounded-2xl bg-[var(--surface-container)] p-4"
+            key={meter.id}
+          >
+            <header className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link
+                  className="font-mono text-base font-bold text-[var(--blue)] underline-offset-4 hover:underline"
+                  href={`/dashboard/meters/${meter.id}`}
+                >
+                  {meter.serialNumber}
+                </Link>
+                <p className="mt-1 text-xs font-medium text-[var(--muted)]">
+                  {meter.assignedCustomerName && meter.assignedAccountNumber
+                    ? `${meter.assignedCustomerName} · ${meter.assignedAccountNumber}`
+                    : "No active assignment"}
+                </p>
+              </div>
+              <span
+                className={
+                  meter.status === "ACTIVE"
+                    ? "inline-flex rounded-full bg-[var(--ok-bg)] px-3 py-1 text-xs font-bold text-[var(--ok)]"
+                    : "inline-flex rounded-full bg-[var(--err-bg)] px-3 py-1 text-xs font-bold text-[var(--err)]"
+                }
+              >
+                {meter.status === "ACTIVE" ? "Active" : "Defective"}
+              </span>
+            </header>
+            {meter.assignmentLocation && (
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-container-high)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)]">
+                <MaterialIcon name="location_on" size={15} />
+                {meter.assignmentLocation}
+              </p>
+            )}
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[var(--muted)]">
+                {meter.assignedCustomerName && meter.assignedAccountNumber
+                  ? meter.assignedCustomerIsTrashed
+                    ? "Customer archived"
+                    : "Assigned"
+                  : "Unassigned"}
+              </span>
+              <Link
+                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[var(--surface-container-high)] px-3 text-sm font-bold text-[var(--ink)]"
+                href={`/dashboard/meters/${meter.id}`}
+              >
+                Details
+                <MaterialIcon name="arrow_forward" size={16} />
+              </Link>
+            </div>
+          </article>
+        ))}
+      </div>
       {rows.length === 0 && (
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="rounded-xl bg-[var(--surface-container)] p-4 text-sm text-[var(--muted)]">
           {searchTerm || statusFilter !== "all" || assignmentFilter !== "all"
             ? "No meters match these search and filter settings."
-            : "No meters were found."}
+            : "No meters found."}
         </p>
       )}
+      </section>
     </section>
   );
 }

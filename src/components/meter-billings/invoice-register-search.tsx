@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import type {
   InvoiceDisplayStatus,
   InvoiceRegisterSortDirection,
@@ -14,6 +15,7 @@ type InvoiceRegisterSearchProps = {
   status?: InvoiceDisplayStatus;
   sort?: InvoiceRegisterSortKey;
   direction: InvoiceRegisterSortDirection;
+  groupByCustomer: boolean;
 };
 
 function getSearchHref(
@@ -21,6 +23,7 @@ function getSearchHref(
   status: InvoiceDisplayStatus | undefined,
   sort: InvoiceRegisterSortKey | undefined,
   direction: InvoiceRegisterSortDirection,
+  groupByCustomer: boolean,
 ): string {
   const params = new URLSearchParams();
   const searchTerm = value.trim();
@@ -31,6 +34,7 @@ function getSearchHref(
     params.set("sort", sort);
     params.set("direction", direction);
   }
+  if (groupByCustomer) params.set("group", "customer");
 
   const query = params.toString();
   return query ? `/dashboard/invoices?${query}` : "/dashboard/invoices";
@@ -42,6 +46,7 @@ export function InvoiceRegisterSearch({
   status,
   sort,
   direction,
+  groupByCustomer,
 }: InvoiceRegisterSearchProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,11 +62,11 @@ export function InvoiceRegisterSearch({
     timeoutRef.current = setTimeout(() => {
       timeoutRef.current = null;
       lastSubmittedSearch.current = value.trim();
-      router.replace(getSearchHref(value, status, sort, direction), {
+      router.replace(getSearchHref(value, status, sort, direction, groupByCustomer), {
         scroll: false,
       });
     }, 300);
-  }, [direction, router, sort, status]);
+  }, [direction, groupByCustomer, router, sort, status]);
 
   useEffect(() => {
     if (searchTerm === lastSearchTerm.current) return;
@@ -90,13 +95,18 @@ export function InvoiceRegisterSearch({
   }, []);
 
   return (
-    <div className="flex min-w-0 items-center" role="search">
+    <div className="relative flex min-w-0 items-center" role="search">
       <label className="sr-only" htmlFor="invoice-search">
         Search invoices by invoice number, customer, account, or meter
       </label>
+      <MaterialIcon
+        className="pointer-events-none absolute left-4 text-[var(--muted)]"
+        name="search"
+        size={20}
+      />
       <input
         autoComplete="off"
-        className="min-h-11 min-w-0 w-full rounded-lg border border-slate-300 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 sm:text-sm"
+        className="m3-search-input min-h-11 min-w-0 w-full py-2.5 pl-12 pr-12 text-base outline-none placeholder:text-[var(--muted)] sm:text-sm"
         maxLength={maxLength}
         onChange={(event) => {
           if (timeoutRef.current !== null) {
@@ -112,6 +122,25 @@ export function InvoiceRegisterSearch({
         type="search"
         defaultValue={searchTerm}
       />
+      <button
+        aria-label="Clear invoice search"
+        className="absolute right-2 grid size-8 place-items-center rounded-full text-[var(--muted)] transition hover:bg-[var(--surface-container-high)]"
+        onClick={() => {
+          if (timeoutRef.current !== null) {
+            clearTimeout(timeoutRef.current);
+            timeoutRef.current = null;
+          }
+          if (inputRef.current) inputRef.current.value = "";
+          lastSubmittedSearch.current = "";
+          router.replace(
+            getSearchHref("", status, sort, direction, groupByCustomer),
+            { scroll: false },
+          );
+        }}
+        type="button"
+      >
+        <MaterialIcon name="close" size={18} />
+      </button>
     </div>
   );
 }

@@ -78,7 +78,10 @@ export async function POST(
         .limit(1)
         .for("update");
 
-      if (!invitation || invitation.status !== "pending") {
+      if (
+        !invitation ||
+        (invitation.status !== "pending" && invitation.status !== "expired")
+      ) {
         return "not-found" as const;
       }
 
@@ -116,7 +119,7 @@ export async function POST(
     });
 
     if (result === "not-found") {
-      return errorResponse(404, "NOT_FOUND", "The pending invitation was not found.");
+      return errorResponse(404, "NOT_FOUND", "The invitation could not be revoked.");
     }
 
     return successResponse({ revoked: true });

@@ -28,6 +28,178 @@ function formatDate(value: string): string {
   }).format(new Date(value));
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getErrorCode(payload: unknown): string | null {
+  if (!isRecord(payload) || !isRecord(payload.error)) return null;
+  return typeof payload.error.code === "string" ? payload.error.code : null;
+}
+
+function getErrorMessage(code: string | null): string {
+  if (code === "CUSTOMER_EMAIL_REQUIRED") {
+    return "Add an email address to the customer before sending an invitation.";
+  }
+  if (code === "INVITATION_CONFLICT") {
+    return "The account already has an active portal account or invitation.";
+  }
+  if (code === "FORBIDDEN") {
+    return "You do not have permission to manage this invitation.";
+  }
+  return "The invitation could not be resent. Check the account list before retrying.";
+}
+
+export function InvitationActions({
+  invitation,
+  canRevoke = true,
+}: {
+  invitation: InvitationListItem;
+  canRevoke?: boolean;
+}) {
+  const router = useRouter();
+  const notifications = useNotifications();
+  const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirmationDialog();
+  const isExpired = invitation.status === "expired";
+
+  async function resend(): Promise<void> {
+    if (busy) return;
+    let requestBody: Record<string, string>;
+
+    if (invitation.accountType === "customer" && invitation.customerId) {
+      requestBody = {
+        accountType: "customer",
+        customerId: invitation.customerId,
+      };
+    } else if (invitation.accountType === "staff") {
+      requestBody = {
+        accountType: "staff",
+        email: invitation.email,
+        fullName: invitation.fullName,
+        roleKey: invitation.roleKey,
+      };
+    } else {
+      notifications.error(
+        "This invitation cannot be resent because its target is unavailable.",
+      );
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const response = await fetch("/api/auth/invitations", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        referrerPolicy: "no-referrer",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Protection": "1",
+        },
+        body: JSON.stringify(requestBody),
+      });
+      if (!response.ok) {
+        notifications.error(
+          getErrorMessage(getErrorCode(await response.json().catch(() => null))),
+        );
+        return;
+      }
+
+      notifications.success("A new invitation was created and queued for email.");
+      router.refresh();
+    } catch {
+      notifications.error(
+        "We could not confirm whether the invitation was resent. Check the account list before retrying.",
+        true,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke(): Promise<void> {
+    if (busy) return;
+    const confirmed = await confirm({
+      title: isExpired ? "Remove this expired invite?" : "Revoke this invitation?",
+      description:       isExpired
+        ? `Remove the expired invitation for ${invitation.email} from the active account list. The user and invitation history will be retained.`
+        : `The invitation for ${invitation.email} will no longer be valid.`,
+      confirmLabel: isExpired ? "Remove invite" : "Revoke invitation",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/auth/invitations/${invitation.id}/revoke`,
+        {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Protection": "1" },
+        },
+      );
+      const payload = await response.json().catch(() => null);
+      if (
+        !response.ok ||
+        !isRecord(payload) ||
+        payload.success !== true ||
+        !isRecord(payload.data) ||
+        payload.data.revoked !== true
+      ) {
+        notifications.error("The invitation could not be removed.");
+        return;
+      }
+
+      notifications.success(
+        isExpired
+          ? "Expired invitation archived. Account and invitation history were retained."
+          : "Invitation revoked.",
+      );
+      router.refresh();
+    } catch {
+      notifications.error(
+        "We could not confirm whether the invitation was removed. Check the account list before retrying.",
+        true,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (invitation.status !== "pending" && !isExpired) {
+    return <span className="text-sm text-[var(--muted)]">No action needed</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        aria-label={`${isExpired ? "Resend invite" : "Resend"} to ${invitation.email}`}
+        className="native-press min-h-10 rounded-full bg-[var(--tint)] px-4 py-2 text-sm font-bold text-[var(--blue)] transition hover:bg-[var(--info-bg)] disabled:cursor-not-allowed disabled:opacity-60"
+        disabled={busy}
+        onClick={() => void resend()}
+        type="button"
+      >
+        {busy ? "Working..." : isExpired ? "Resend Invite" : "Resend"}
+      </button>
+      {canRevoke && (
+        <button
+          aria-label={`${isExpired ? "Remove expired invite" : "Revoke invite"} for ${invitation.email}`}
+          className="native-press min-h-10 rounded-full border border-[var(--err)]/25 bg-[var(--err-bg)] px-4 py-2 text-sm font-bold text-[var(--err)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={busy}
+          onClick={() => void revoke()}
+          type="button"
+        >
+          {isExpired ? "Remove" : "Revoke"}
+        </button>
+      )}
+      {dialog}
+    </div>
+  );
+}
+
 export function ManageInvitations({
   invitations,
 }: {

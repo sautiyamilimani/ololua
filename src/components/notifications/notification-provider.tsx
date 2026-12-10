@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MaterialIcon } from "@/components/ui/material-icon";
 
 type NotificationKind = "success" | "error";
 
@@ -105,41 +106,32 @@ function NotificationToast({
     <div
       aria-atomic="true"
       aria-live={isSuccess ? "polite" : "assertive"}
-      className={`pointer-events-auto flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-[0_18px_48px_-20px_rgba(7,31,43,.5)] ${
+      className={`pointer-events-auto flex items-start gap-3 rounded-2xl bg-[var(--surface-container-low)] px-4 py-3 shadow-[0_12px_36px_-18px_rgba(16,35,46,.35)] ${
         isSuccess
-          ? "border-teal-200 bg-white text-teal-950"
-          : "border-red-200 bg-white text-red-950"
+          ? "text-[var(--ok)]"
+          : "text-[var(--err)]"
       }`}
       role={isSuccess ? "status" : "alert"}
     >
       <span
         aria-hidden="true"
-        className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-sm font-bold ${
-          isSuccess ? "bg-teal-100 text-teal-800" : "bg-red-100 text-red-800"
-        }`}
+        className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full"
       >
-        {isSuccess ? "✓" : "!"}
+        <MaterialIcon
+          name={isSuccess ? "check_circle" : "warning"}
+          size={20}
+        />
       </span>
       <p className="min-w-0 flex-1 text-sm font-medium leading-5">
         {notification.message}
       </p>
       <button
         aria-label={`Dismiss ${notification.kind} notification`}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+        className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
         onClick={() => onDismiss(notification.id)}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          className="size-4"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-        >
-          <path d="m6 6 12 12M18 6 6 18" />
-        </svg>
+        <MaterialIcon name="close" size={18} />
       </button>
     </div>
   );

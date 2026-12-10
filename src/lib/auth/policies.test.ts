@@ -11,6 +11,20 @@ import {
   isRoleAllowedForAccountType,
 } from "./policy";
 
+function withNodeEnv<T>(nodeEnv: string, callback: () => T): T {
+  const previousNodeEnv = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: nodeEnv });
+  try {
+    return callback();
+  } finally {
+    if (previousNodeEnv === undefined) {
+      Reflect.deleteProperty(process.env, "NODE_ENV");
+    } else {
+      Object.assign(process.env, { NODE_ENV: previousNodeEnv });
+    }
+  }
+}
+
 test("login failures follow the confirmed staged lockout schedule", () => {
   assert.equal(getLockoutDurationMs(1), null);
   assert.equal(getLockoutDurationMs(2), null);
@@ -21,21 +35,40 @@ test("login failures follow the confirmed staged lockout schedule", () => {
   assert.equal(getLockoutDurationMs(7), 1_800_000);
 });
 
-test("session and password policies distinguish customer, staff, and administrators", () => {
-  assert.deepEqual(getSessionPolicy("customer", []), {
-    idleTimeoutMs: 30 * 24 * 60 * 60 * 1000,
-    persistentCookie: true,
+test("production session and password policies preserve confirmed lifetimes", () => {
+  withNodeEnv("production", () => {
+    assert.deepEqual(getSessionPolicy("customer", []), {
+      idleTimeoutMs: 30 * 24 * 60 * 60 * 1000,
+      persistentCookie: true,
+    });
+    assert.deepEqual(getSessionPolicy("staff", ["meter_reader"]), {
+      idleTimeoutMs: 12 * 60 * 60 * 1000,
+      persistentCookie: true,
+    });
+    assert.deepEqual(getSessionPolicy("staff", ["admin"]), {
+      idleTimeoutMs: 5 * 60 * 1000,
+      persistentCookie: false,
+    });
+    assert.equal(getPasswordMinimumLength("customer", []), 8);
+    assert.equal(getPasswordMinimumLength("staff", ["admin"]), 12);
   });
-  assert.deepEqual(getSessionPolicy("staff", ["meter_reader"]), {
-    idleTimeoutMs: 12 * 60 * 60 * 1000,
-    persistentCookie: true,
+});
+
+test("development staff sessions use 12 hours while customer sessions stay 30 days", () => {
+  withNodeEnv("development", () => {
+    assert.deepEqual(getSessionPolicy("staff", ["admin"]), {
+      idleTimeoutMs: 12 * 60 * 60 * 1000,
+      persistentCookie: false,
+    });
+    assert.deepEqual(getSessionPolicy("staff", ["director"]), {
+      idleTimeoutMs: 12 * 60 * 60 * 1000,
+      persistentCookie: true,
+    });
+    assert.deepEqual(getSessionPolicy("customer", []), {
+      idleTimeoutMs: 30 * 24 * 60 * 60 * 1000,
+      persistentCookie: true,
+    });
   });
-  assert.deepEqual(getSessionPolicy("staff", ["admin"]), {
-    idleTimeoutMs: 5 * 60 * 1000,
-    persistentCookie: false,
-  });
-  assert.equal(getPasswordMinimumLength("customer", []), 8);
-  assert.equal(getPasswordMinimumLength("staff", ["admin"]), 12);
 });
 
 test("invalid failure counts are rejected", () => {

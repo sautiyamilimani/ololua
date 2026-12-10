@@ -7,7 +7,7 @@ export type BreadcrumbItem = {
 
 export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="overflow-x-auto">
+    <nav aria-label="Breadcrumb" className="hidden overflow-x-auto sm:block">
       <ol className="flex min-w-max items-center gap-2 text-sm">
         {items.map((item, index) => (
           <li className="flex items-center gap-2" key={`${item.label}-${index}`}>

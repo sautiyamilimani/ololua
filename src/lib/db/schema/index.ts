@@ -28,6 +28,7 @@ export * from "./meter-assignments";
 export * from "./meter-readings";
 export * from "./customer-meter-billings";
 export * from "./customer-meter-payments";
+export * from "./customer-meter-payment-status-checks";
 export * from "./customer-meter-payment-allocations";
 export * from "./customer-account-credit";
 export * from "./customer-notifications";

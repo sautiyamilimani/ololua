@@ -68,6 +68,7 @@ type CustomerEmailVerificationResult =
   | { kind: "forbidden" }
   | { kind: "not-found" }
   | { kind: "invalid" }
+  | { kind: "email-required" }
   | { kind: "rate-limited"; retryAfterSeconds: number };
 
 type StaffCustomerAccessMutationResult =
@@ -387,7 +388,10 @@ export async function updateCustomer(
 
       const emailChanged =
         input.email !== undefined &&
-        input.email.toLowerCase() !== customer.email.toLowerCase();
+        (input.email === null
+          ? customer.email !== null
+          : customer.email === null ||
+            input.email.toLowerCase() !== customer.email.toLowerCase());
       let pendingInvitationId: string | null = null;
       if (emailChanged) {
         const [activeAccess] = await transaction
@@ -421,14 +425,15 @@ export async function updateCustomer(
           .for("update");
 
         if (pendingInvitation) {
-          const [emailOwner] = await transaction
-            .select({
-              id: users.id,
-            })
-            .from(users)
-            .where(sql`lower(${users.email}) = ${input.email}`)
-            .limit(1)
-            .for("update");
+          const [emailOwner] =
+            input.email === null
+              ? [undefined]
+              : await transaction
+                  .select({ id: users.id })
+                  .from(users)
+                  .where(sql`lower(${users.email}) = ${input.email}`)
+                  .limit(1)
+                  .for("update");
           const [pendingUser] = await transaction
             .select({
               id: users.id,
@@ -465,10 +470,12 @@ export async function updateCustomer(
             pendingInvitation.id,
             now,
           );
-          await transaction
-            .update(users)
-            .set({ email: input.email, updatedAt: now })
-            .where(eq(users.id, pendingUser.id));
+          if (input.email !== null) {
+            await transaction
+              .update(users)
+              .set({ email: input.email, updatedAt: now })
+              .where(eq(users.id, pendingUser.id));
+          }
           pendingInvitationId = pendingInvitation.id;
         }
       }
@@ -553,6 +560,9 @@ export async function requestCustomerEmailVerification(
       .for("update");
     if (!customer || customer.isTrashed) {
       return { kind: "not-found" };
+    }
+    if (customer.email === null) {
+      return { kind: "email-required" };
     }
     if (customer.emailVerifiedAt !== null) {
       return {
@@ -677,6 +687,9 @@ export async function verifyCustomerEmail(
       .for("update");
     if (!customer || customer.isTrashed) {
       return { kind: "not-found" };
+    }
+    if (customer.email === null) {
+      return { kind: "email-required" };
     }
     if (customer.emailVerifiedAt !== null) {
       return {

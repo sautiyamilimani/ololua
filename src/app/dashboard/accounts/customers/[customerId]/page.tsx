@@ -11,7 +11,7 @@ import { CustomerMeterAccountForm } from "@/components/customers/customer-meter-
 import { ServiceAccountTabs } from "@/components/customers/service-account-tabs";
 import { ServiceAccountMoreInfo } from "@/components/customers/service-account-more-info";
 import { CustomerMeterAccountLifecycleControl } from "@/components/customers/customer-meter-account-lifecycle-control";
-import { CustomerEmailVerificationControl } from "@/components/customers/customer-email-verification-control";
+import { CustomerInvitationControl } from "@/components/customers/customer-invitation-control";
 import { ServiceAccountMeterControl } from "@/components/meters/service-account-meter-control";
 import { db } from "@/lib/db";
 import {
@@ -19,10 +19,13 @@ import {
   customers,
   meterAssignments,
   meters,
+  roles,
   serviceVariants,
+  userRoles,
   zones,
 } from "@/lib/db/schema";
 import { getActiveSession } from "@/lib/auth/session";
+import { canManageStaffAccounts } from "@/lib/auth/policy";
 import { getServiceVariantCategory } from "@/lib/customer-meter-accounts/service-variant-category";
 import {
   CUSTOMER_MANAGE_PERMISSION,
@@ -122,6 +125,23 @@ export default async function CustomerDetailsPage({
   }
   const canManage =
     await userHasPermission(session.user.id, CUSTOMER_MANAGE_PERMISSION);
+  let canInviteCustomer = false;
+  if (!customer.emailVerifiedAt) {
+    const assignedRoles = await db
+      .select({ roleKey: roles.roleKey })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, session.user.id));
+    canInviteCustomer =
+      canManageStaffAccounts(
+        "staff",
+        assignedRoles.map((role) => role.roleKey),
+      ) ||
+      (await userHasPermission(
+        session.user.id,
+        "invitations.create_customer",
+      ));
+  }
   const accounts = await db
     .select({
       id: customerMeterAccounts.id,
@@ -442,30 +462,60 @@ export default async function CustomerDetailsPage({
         </header>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          {[
-            ["Phone", customer.phone],
-            ["Email", customer.email],
-          ].map(([label, value]) => (
-            <div className="rounded-xl border border-slate-200 p-4" key={`customer-field-${label}`}>
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                {label}
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Phone
+            </p>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold text-slate-900">
+              {customer.phone}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Email
+            </p>
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+              <p className="min-w-0 break-words text-sm font-semibold text-slate-900">
+                {customer.email ?? "Not provided"}
               </p>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold text-slate-900">
-                {value}
-              </p>
+              {customer.emailVerifiedAt ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                  <svg
+                    aria-hidden="true"
+                    className="size-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    viewBox="0 0 16 16"
+                  >
+                    <path d="m3 8 3.2 3.2L13 4.5" />
+                  </svg>
+                  Verified
+                </span>
+              ) : customer.email === null ? (
+                <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  No email
+                </span>
+              ) : !canInviteCustomer ? (
+                <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  Not verified
+                </span>
+              ) : null}
             </div>
-          ))}
+            {!customer.emailVerifiedAt && canInviteCustomer && customer.email && (
+              <CustomerInvitationControl
+                customer={{
+                  id: customer.id,
+                  customerNumber: customer.customerNumber,
+                  fullName: customer.fullName,
+                  email: customer.email,
+                }}
+              />
+            )}
+          </div>
         </div>
-        {canManage ? (
-          <CustomerEmailVerificationControl
-            email={customer.email}
-            emailVerifiedAt={customer.emailVerifiedAt?.toISOString() ?? null}
-          />
-        ) : (
-          <p className="mt-4 text-sm text-slate-600">
-            Email status: {customer.emailVerifiedAt ? "Verified" : "Not verified"}
-          </p>
-        )}
 
         <CustomerWorkspaceTabs
           canManage={canManage}

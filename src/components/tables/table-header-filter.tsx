@@ -6,6 +6,7 @@ import {
   buildTableFilterHref,
   type TableFilterQuery,
 } from "@/lib/table-filter-url";
+import { MaterialIcon } from "@/components/ui/material-icon";
 
 export type TableHeaderFilterOption = {
   value: string;
@@ -62,32 +63,21 @@ export function TableHeaderFilter({
     <details className="relative inline-block text-left" ref={detailsRef}>
       <summary
         aria-label={`Filter by ${label}`}
-        className={`flex size-8 cursor-pointer list-none items-center justify-center rounded-md border transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+        className={`flex size-8 cursor-pointer list-none items-center justify-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)] ${
           isActive
-            ? "border-teal-300 bg-teal-50 text-teal-900"
-            : "border-transparent text-slate-500 hover:border-slate-300 hover:bg-white hover:text-slate-900"
+            ? "bg-[#c5e7ff] text-[#001e2c]"
+            : "text-[var(--muted)] hover:bg-[var(--surface-container-high)] hover:text-[var(--ink)]"
         }`}
         title={`Filter by ${label}`}
       >
-        <svg
-          aria-hidden="true"
-          className="size-4"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.8"
-          viewBox="0 0 24 24"
-        >
-          <path d="M4 5h16l-6.5 7.5v5l-3 1v-6L4 5Z" />
-        </svg>
+        <MaterialIcon name="filter_list" size={18} />
       </summary>
       <div
         aria-label={`${label} filter options`}
-        className="absolute right-0 top-full z-30 mt-1 min-w-48 rounded-xl border border-slate-200 bg-white p-2 text-sm normal-case tracking-normal text-slate-800 shadow-xl"
+        className="absolute right-0 top-full z-30 mt-1 min-w-48 rounded-2xl bg-[var(--surface-container-low)] p-2 text-sm normal-case tracking-normal text-[var(--ink)] shadow-[var(--shadow-soft)]"
         role="group"
       >
-        <p className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <p className="px-2 py-1 text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
           Filter by {label}
         </p>
         <ul className="mt-1 space-y-0.5">
@@ -97,10 +87,10 @@ export function TableHeaderFilter({
               <li key={option.value}>
                 <Link
                   aria-current={selected ? "true" : undefined}
-                  className={`block rounded-lg px-2 py-2 ${
+                  className={`block rounded-xl px-3 py-2 ${
                     selected
-                      ? "bg-teal-50 font-semibold text-teal-900"
-                      : "hover:bg-slate-50"
+                      ? "bg-[#c5e7ff] font-semibold text-[#001e2c]"
+                      : "hover:bg-[var(--surface-container)]"
                   }`}
                   href={buildTableFilterHref(
                     pathname,

@@ -46,6 +46,7 @@ type IssueInvitationResult =
   | { kind: "unauthenticated" }
   | { kind: "forbidden" }
   | { kind: "customer-not-found" }
+  | { kind: "customer-email-required" }
   | { kind: "role-not-found" }
   | { kind: "conflict" };
 
@@ -185,7 +186,7 @@ async function hasCustomerInvitationPermission(
 async function loadTargetAccount(
   transaction: DatabaseTransaction,
   input: IssueInvitationInput,
-): Promise<TargetAccount | null> {
+): Promise<TargetAccount | "customer-email-required" | null> {
   if (input.accountType === "staff") {
     return {
       accountType: "staff",
@@ -215,6 +216,9 @@ async function loadTargetAccount(
   }
   if (customer.isTrashed) {
     return null;
+  }
+  if (customer.email === null) {
+    return "customer-email-required";
   }
 
   return {
@@ -279,13 +283,17 @@ export async function issueInvitation(
       return { kind: "forbidden" };
     }
 
-    const target = await loadTargetAccount(transaction, input);
+    const targetResult = await loadTargetAccount(transaction, input);
 
-    if (!target) {
+    if (targetResult === "customer-email-required") {
+      return { kind: "customer-email-required" };
+    }
+    if (!targetResult) {
       return input.accountType === "customer"
         ? { kind: "customer-not-found" }
         : { kind: "conflict" };
     }
+    const target = targetResult;
     if (
       target.email.length === 0 ||
       target.email.length > 254 ||

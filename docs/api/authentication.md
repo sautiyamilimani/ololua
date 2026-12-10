@@ -26,7 +26,9 @@ Session policy:
 - Other staff: 12-hour idle timeout.
 - Customers: 30-day rolling expiration, renewed with activity.
 
-Renew the effective expiry on qualifying activity: set `idle_expires_at` and `expires_at` to the applicable timeout from the latest activity. No separate hard absolute lifetime was specified, so do not impose one. Admin session cookies omit `Max-Age` and `Expires`; browser session restoration behavior is browser-dependent. The development seed includes the `admin` and `superadmin` roles. Initial superadmin account setup is documented in [invitations.md](./invitations.md).
+In local development (`NODE_ENV=development`), all staff roles use a 12-hour idle timeout to reduce repeated sign-ins; customer sessions remain 30 days. This development override does not apply in production. Admin session cookies remain browser-session cookies.
+
+Renew the effective expiry on qualifying activity: set `idle_expires_at` and `expires_at` to the applicable timeout from the latest activity. No separate hard absolute lifetime was specified, so do not impose one. Outside development, admin session cookies omit `Max-Age` and `Expires`; browser session restoration behavior is browser-dependent. The development seed includes the `admin` and `superadmin` roles. Initial superadmin account setup is documented in [invitations.md](./invitations.md).
 
 ## Common response shapes
 

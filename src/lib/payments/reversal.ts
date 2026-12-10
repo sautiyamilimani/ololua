@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   auditLogs,
@@ -17,6 +17,11 @@ import {
 } from "@/lib/db/schema";
 import { getSessionPolicy, type SessionPolicy } from "@/lib/auth/policy";
 import { hashOpaqueToken } from "@/lib/auth/token";
+import {
+  calculateInvoiceBalance,
+  getInvoiceSettlement,
+  getStoredInvoiceStatus,
+} from "./invoice-settlement";
 import { centsToMoney, moneyToCents } from "./state";
 
 export type ReversePaymentResult =
@@ -106,33 +111,6 @@ async function authorizePaymentReverser(
   return { kind: "authorized" as const, actorId: actor.id, policy };
 }
 
-async function getBillAllocations(
-  transaction: DatabaseTransaction,
-  billingId: string,
-): Promise<bigint> {
-  const result = await transaction.execute<{
-    allocated: string;
-    reversed: string;
-  }>(
-    sql`
-      SELECT
-        COALESCE((
-          SELECT SUM("allocated_amount")
-          FROM "customer_meter_payment_allocations"
-          WHERE "billing_id" = ${billingId}
-        ), 0)::text AS allocated,
-        COALESCE((
-          SELECT SUM("reversed_amount")
-          FROM "payment_allocation_reversals"
-          WHERE "billing_id" = ${billingId}
-        ), 0)::text AS reversed
-    `,
-  );
-  const allocated = moneyToCents(result.rows[0]?.allocated ?? "0.00") ?? BigInt(0);
-  const reversed = moneyToCents(result.rows[0]?.reversed ?? "0.00") ?? BigInt(0);
-  return allocated - reversed;
-}
-
 export async function reversePayment(
   sessionToken: string,
   paymentId: string,
@@ -164,6 +142,21 @@ export async function reversePayment(
     if (!payment) return { kind: "payment-not-found" as const };
     if (payment.status === "REVERSED") return { kind: "already-reversed" as const };
     if (payment.status !== "COMPLETED") return { kind: "invalid-reversal" as const };
+
+    const [paymentCredit] = await transaction
+      .select({
+        creditScope: customerAccountCreditEntries.creditScope,
+        meterAssignmentId: customerAccountCreditEntries.meterAssignmentId,
+      })
+      .from(customerAccountCreditEntries)
+      .where(
+        and(
+          eq(customerAccountCreditEntries.paymentId, payment.id),
+          eq(customerAccountCreditEntries.entryType, "PAYMENT_CREDIT"),
+        ),
+      )
+      .limit(1)
+      .for("update");
 
     const [existingReversal] = await transaction
       .select({ id: paymentReversals.id })
@@ -223,18 +216,15 @@ export async function reversePayment(
         .for("update");
       if (!bill) continue;
 
-      const total = moneyToCents(bill.totalAmount);
-      const currentlyAllocated = await getBillAllocations(
+      const settlement = await getInvoiceSettlement(
         transaction,
         bill.id,
       );
-      if (total === null) continue;
-      const status =
-        currentlyAllocated >= total
-          ? "PAID"
-          : currentlyAllocated > BigInt(0)
-            ? "PARTIALLY_PAID"
-            : "UNPAID";
+      const balance = calculateInvoiceBalance(bill.totalAmount, settlement);
+      const status = getStoredInvoiceStatus(
+        balance.outstandingCents,
+        balance.settledCents,
+      );
       await transaction
         .update(customerMeterBillings)
         .set({ status, updatedAt: now })
@@ -246,9 +236,11 @@ export async function reversePayment(
     if (restoredCreditAmount > BigInt(0)) {
       await transaction.insert(customerAccountCreditEntries).values({
         customerMeterAccountId: payment.accountId,
+        creditScope: paymentCredit?.creditScope ?? "ACCOUNT_LEGACY",
         entryType: "REVERSAL",
         amount: centsToMoney(restoredCreditAmount),
         paymentId: payment.id,
+        meterAssignmentId: paymentCredit?.meterAssignmentId ?? null,
         idempotencyKey: `payment-reversal-credit:${reversal.id}`,
         createdBy: authorization.actorId,
         createdAt: now,

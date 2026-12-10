@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useNotifications } from "@/components/notifications/notification-provider";
 
 type InviteUserFormState =
@@ -51,6 +52,7 @@ function getEmailSent(payload: unknown): boolean {
 }
 
 export function InviteUserForm() {
+  const router = useRouter();
   const notifications = useNotifications();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -121,22 +123,26 @@ export function InviteUserForm() {
         ? "The staff invitation was created and the email was sent."
         : "The staff invitation was created and queued for email.",
     );
+    router.refresh();
   }
+
+  const fieldClass =
+    "block min-h-12 w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-base text-[var(--ink)] shadow-sm outline-none transition focus:border-[var(--blue)] focus:ring-4 focus:ring-[var(--blue)]/15";
 
   return (
     <form
       action="/api/auth/invitations"
-      className="space-y-5"
+      className="space-y-4"
       method="post"
       onSubmit={handleSubmit}
     >
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-800" htmlFor="fullName">
+        <label className="mb-1.5 block text-sm font-semibold text-[var(--ink)]" htmlFor="fullName">
           Full name
         </label>
         <input
           autoComplete="name"
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+          className={fieldClass}
           id="fullName"
           maxLength={150}
           name="fullName"
@@ -148,12 +154,12 @@ export function InviteUserForm() {
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-800" htmlFor="email">
+        <label className="mb-1.5 block text-sm font-semibold text-[var(--ink)]" htmlFor="email">
           Email address
         </label>
         <input
           autoComplete="email"
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+          className={fieldClass}
           id="email"
           maxLength={254}
           name="email"
@@ -165,11 +171,11 @@ export function InviteUserForm() {
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-800" htmlFor="role">
+        <label className="mb-1.5 block text-sm font-semibold text-[var(--ink)]" htmlFor="role">
           Staff role
         </label>
         <select
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 shadow-sm outline-none transition focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+          className={fieldClass}
           id="role"
           name="role"
           onChange={(event) => setRoleKey(event.currentTarget.value)}
@@ -182,7 +188,7 @@ export function InviteUserForm() {
       </div>
 
       <button
-        className="min-h-11 w-full rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
+        className="native-press min-h-12 w-full rounded-full bg-[var(--blue)] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={state.kind === "submitting"}
         type="submit"
       >

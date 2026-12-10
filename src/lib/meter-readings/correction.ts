@@ -288,8 +288,10 @@ export async function correctMeterReading(
       const ledgerAmount = signedCentsToMoney(-change.deltaCents);
       await transaction.insert(customerAccountCreditEntries).values({
         customerMeterAccountId: assignment.accountId,
+        creditScope: "METER_ASSIGNMENT",
         entryType: "METER_READING_ADJUSTMENT",
         amount: ledgerAmount,
+        meterAssignmentId: assignment.id,
         meterReadingId: reading.id,
         billingId: change.invoice.billingId,
         idempotencyKey: `${input.idempotencyKey}:${change.invoice.billingId}`,
@@ -383,7 +385,7 @@ export async function correctMeterReading(
     });
 
     let emailQueued = false;
-    if (customer.emailVerifiedAt !== null) {
+    if (customer.email !== null && customer.emailVerifiedAt !== null) {
       const [portalUser] = await transaction
         .select({ userId: customerUserAccess.userId })
         .from(customerUserAccess)

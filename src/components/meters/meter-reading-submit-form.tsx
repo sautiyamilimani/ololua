@@ -11,11 +11,14 @@ import {
   type FormEvent,
 } from "react";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { MaterialIcon } from "@/components/ui/material-icon";
+import { OptionalNoteDisclosure } from "@/components/ui/optional-note-disclosure";
 import type { SubmittableMeterAssignment } from "@/lib/meter-readings/query";
 
 type MeterReadingSubmitFormProps = {
   assignments: SubmittableMeterAssignment[];
   initialAssignmentId?: string;
+  compact?: boolean;
 };
 
 type CustomerGroup = {
@@ -75,6 +78,7 @@ function createIdempotencyKey(): string {
 export function MeterReadingSubmitForm({
   assignments,
   initialAssignmentId,
+  compact = false,
 }: MeterReadingSubmitFormProps) {
   const router = useRouter();
   const notifications = useNotifications();
@@ -349,30 +353,22 @@ export function MeterReadingSubmitForm({
   return (
     <>
       <button
-        className="native-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white shadow-sm"
+        aria-label={compact ? "Add a meter reading" : "Add meter reading"}
+        className={
+          compact
+            ? "native-press inline-flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--blue)] px-5 text-sm font-bold text-white shadow-[var(--shadow-fab)]"
+            : "native-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--blue)] px-5 py-2.5 text-sm font-bold text-white shadow-sm"
+        }
         onClick={openModal}
-        style={{
-          background: "linear-gradient(135deg, var(--blue), var(--teal))",
-        }}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          className="h-4 w-4"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeWidth="2.2"
-          viewBox="0 0 24 24"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        Add new
+        <MaterialIcon name="add" size={20} />
+        <span>Add</span>
       </button>
 
       <dialog
         aria-labelledby={titleId}
-        className="ololua-confirm-dialog ololua-dialog-wide"
+        className="ololua-confirm-dialog ololua-dialog-wide meter-reading-dialog"
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             closeModal();
@@ -388,7 +384,7 @@ export function MeterReadingSubmitForm({
         ref={dialogRef}
       >
         <div className="p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--line)]/70 pb-4">
+          <div className="flex items-start justify-between gap-3 pb-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[var(--blue)]">
                 New meter reading
@@ -407,17 +403,7 @@ export function MeterReadingSubmitForm({
               onClick={closeModal}
               type="button"
             >
-              <svg
-                aria-hidden="true"
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
+              <MaterialIcon name="close" size={18} />
             </button>
           </div>
 
@@ -469,7 +455,7 @@ export function MeterReadingSubmitForm({
                     1. Customer
                   </label>
                   <select
-                    className="mt-1 block min-h-[48px] w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--ink)] sm:text-sm"
+                    className="mt-1 block min-h-[48px] w-full rounded-xl bg-[var(--surface-container)] px-3 py-2 text-base text-[var(--ink)] outline-none focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20 sm:text-sm"
                     id="reading-customer"
                     onChange={(event) =>
                       handleCustomerChange(event.target.value)
@@ -499,7 +485,7 @@ export function MeterReadingSubmitForm({
                     2. Meter
                   </label>
                   <select
-                    className="mt-1 block min-h-[48px] w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--ink)] disabled:cursor-not-allowed disabled:bg-[var(--tint)]/50 disabled:text-[var(--muted)] sm:text-sm"
+                    className="mt-1 block min-h-[48px] w-full rounded-xl bg-[var(--surface-container)] px-3 py-2 text-base text-[var(--ink)] outline-none focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20 disabled:cursor-not-allowed disabled:bg-[var(--surface-container-high)] disabled:text-[var(--muted)] sm:text-sm"
                     disabled={!effectiveCustomerId}
                     id="reading-assignment"
                     onChange={(event) => {
@@ -534,7 +520,7 @@ export function MeterReadingSubmitForm({
               </div>
 
               {selectedAssignment && (
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--tint)]/60 px-3.5 py-2.5 text-xs">
+                <div                 className="rounded-xl bg-[var(--surface-container)] px-3.5 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <div>
                       <span className="font-semibold text-[var(--muted)]">
@@ -582,7 +568,7 @@ export function MeterReadingSubmitForm({
                     consumptionPreview?.kind === "too-low"
                   }
                   autoComplete="off"
-                  className="mt-1 block min-h-[48px] w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 font-mono text-base tabular-nums text-[var(--ink)] sm:text-sm"
+                  className="mt-1 block min-h-[48px] w-full rounded-xl bg-[var(--surface-container)] px-3.5 py-2 font-mono text-base tabular-nums text-[var(--ink)] outline-none focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20 sm:text-sm"
                   id="current-reading"
                   inputMode="decimal"
                   onChange={(event) => {
@@ -632,15 +618,15 @@ export function MeterReadingSubmitForm({
                   )}
               </div>
 
-              <div>
+              <OptionalNoteDisclosure>
                 <label
                   className="block text-xs font-bold uppercase tracking-wide text-[var(--muted)]"
                   htmlFor="reading-notes"
                 >
-                  Field notes (optional)
+                  Field note
                 </label>
                 <input
-                  className="mt-1 block min-h-[46px] w-full rounded-[14px] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-base text-[var(--ink)] sm:text-sm"
+                  className="mt-1 block min-h-[46px] w-full rounded-xl bg-[var(--surface-container)] px-3.5 py-2 text-base text-[var(--ink)] outline-none focus-visible:ring-4 focus-visible:ring-[var(--blue)]/20 sm:text-sm"
                   id="reading-notes"
                   maxLength={300}
                   onChange={(event) => setNotes(event.target.value)}
@@ -648,7 +634,7 @@ export function MeterReadingSubmitForm({
                   type="text"
                   value={notes}
                 />
-              </div>
+              </OptionalNoteDisclosure>
 
               {fieldError && (
                 <p
@@ -660,7 +646,7 @@ export function MeterReadingSubmitForm({
                 </p>
               )}
 
-              <div className="flex flex-col-reverse gap-2 border-t border-[var(--line)]/60 pt-3.5 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 pt-3.5 sm:flex-row sm:justify-end">
                 <button
                   className="native-press min-h-11 rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 text-sm font-bold text-[var(--ink)] hover:bg-[var(--tint)]"
                   disabled={submitting}

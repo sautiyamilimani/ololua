@@ -90,6 +90,13 @@ export async function POST(
     if (result.kind === "not-found") {
       return errorResponse(404, "NOT_FOUND", "The customer was not found.");
     }
+    if (result.kind === "email-required") {
+      return errorResponse(
+        400,
+        "CUSTOMER_EMAIL_REQUIRED",
+        "Add a valid customer email address before requesting verification.",
+      );
+    }
     if (result.kind === "invalid") {
       return errorResponse(400, "OTP_INVALID", "The verification code is invalid or expired.");
     }

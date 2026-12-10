@@ -116,6 +116,10 @@ export function getSessionPolicy(
     roleKey === "admin" || roleKey === "superadmin",
   );
 
+  if (process.env.NODE_ENV === "development") {
+    return { idleTimeoutMs: 12 * HOUR, persistentCookie: !isAdmin };
+  }
+
   return isAdmin
     ? { idleTimeoutMs: 5 * MINUTE, persistentCookie: false }
     : { idleTimeoutMs: 12 * HOUR, persistentCookie: true };

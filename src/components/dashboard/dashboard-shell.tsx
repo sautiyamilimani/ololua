@@ -3,70 +3,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { MaterialIcon, type MaterialIconName } from "@/components/ui/material-icon";
 
 type DashboardShellProps = {
   children: ReactNode;
   fullName: string;
   email: string;
   canManageStaffAccounts: boolean;
+  canReadCustomers: boolean;
+  canRecordPayments: boolean;
   canReadMeters: boolean;
   canAccessMeterReadings: boolean;
   hasPersonalCustomerAccount: boolean;
   bottomNavVariant: "admin" | "officer" | "customer";
 };
-
-function BottomNavIcon({ name }: { name: string }) {
-  const paths: Record<string, ReactNode> = {
-    dashboard: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5M9 21v-7h6v7" /></>,
-    invoice: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
-    billing: <><rect height="14" rx="2" width="18" x="3" y="5" /><path d="M3 10h18M7 15h2M11 15h2" /></>,
-    customers: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5s5 2 5.5 5.5M16 6.5a2.5 2.5 0 0 1 0 5M16.5 13.5c2.1.5 3.5 2.3 4 5" /></>,
-    readings: <><rect height="16" rx="2" width="14" x="5" y="4" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
-    meter: <><rect height="14" rx="3" width="18" x="3" y="5" /><path d="M7 13l2-3 2 2 3-5 3 6" /></>,
-    profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21c.8-4.5 3.5-7 8-7s7.2 2.5 8 7" /></>,
-  };
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.75"
-      viewBox="0 0 24 24"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
-
-function DrawerIcon({ name }: { name: "dashboard" | "accounts" | "meters" | "readings" | "customers" | "users" | "invitations" | "settings" }) {
-  const paths: Record<typeof name, ReactNode> = {
-    dashboard: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5M9 21v-7h6v7" /></>,
-    accounts: <><rect height="14" rx="2" width="18" x="3" y="5" /><path d="M8 9h8M8 13h5M16 17h2" /></>,
-    meters: <><rect height="14" rx="3" width="18" x="3" y="5" /><path d="M7 13l2-3 2 2 3-5 3 6" /></>,
-    readings: <><rect height="16" rx="2" width="14" x="5" y="4" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
-    customers: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.5-3.5 2.5-5.5 5.5-5.5s5 2 5.5 5.5M16 6.5a2.5 2.5 0 0 1 0 5M16.5 13.5c2.1.5 3.5 2.3 4 5" /></>,
-    users: <><circle cx="9" cy="8" r="3" /><path d="M3 19c.5-3.5 2.5-5.5 6-5.5s5.5 2 6 5.5M16 5.5a2.5 2.5 0 0 1 0 5M17 13.5c2.1.5 3.5 2.3 4 5" /></>,
-    invitations: <><rect height="14" rx="2" width="18" x="3" y="5" /><path d="m3 7 9 6 9-6" /></>,
-    settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6V20a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.6 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 6.4 14h-.2v-2.6h.2A1.7 1.7 0 0 0 8 10.4a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9.4 6.6l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 12.4 5h2.6a1.7 1.7 0 0 0 1 1.9 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14h-.2a1.7 1.7 0 0 0-1.6 1Z" /></>,
-  };
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.75"
-      viewBox="0 0 24 24"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
 
 function getDashboardPageTitle(
   pathname: string,
@@ -81,8 +31,8 @@ function getDashboardPageTitle(
     "/dashboard/accounts/customers": "Customers",
     "/dashboard/accounts/customers/new": "Add customer",
     "/dashboard/accounts/customers/trashed": "Trashed customers",
-    "/dashboard/accounts/invitations": "Invitations",
-    "/dashboard/accounts/users": "Manage users",
+    "/dashboard/accounts/operators": "Operators",
+    "/dashboard/accounts/users": "Operators",
     "/dashboard/billings": "Payments",
     "/dashboard/invoices": "Invoices",
     "/dashboard/meter-readings": "Meter readings",
@@ -121,6 +71,8 @@ export function DashboardShell({
   fullName,
   email,
   canManageStaffAccounts,
+  canReadCustomers,
+  canRecordPayments,
   canReadMeters,
   canAccessMeterReadings,
   hasPersonalCustomerAccount,
@@ -129,6 +81,7 @@ export function DashboardShell({
   const router = useRouter();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
   const pageTitle = getDashboardPageTitle(pathname, bottomNavVariant);
 
   async function signOut(): Promise<void> {
@@ -144,26 +97,26 @@ export function DashboardShell({
     }
   }
 
-  const bottomItems =
+  const bottomItems: { label: string; href: string; icon: MaterialIconName }[] =
     bottomNavVariant === "admin"
       ? [
           { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-          { label: "Invoices", href: "/dashboard/invoices", icon: "invoice" },
-          { label: "Payments", href: "/dashboard/billings", icon: "billing" },
-          { label: "Customers", href: "/dashboard/accounts/customers", icon: "customers" },
+          { label: "Invoices", href: "/dashboard/invoices", icon: "receipt_long" },
+          { label: "Payments", href: "/dashboard/billings", icon: "payments" },
+          { label: "Customers", href: "/dashboard/accounts/customers", icon: "group" },
         ]
       : bottomNavVariant === "officer"
         ? [
-            { label: "Readings", href: "/dashboard/meter-readings", icon: "readings" },
-            { label: "Customers", href: "/dashboard/accounts/customers", icon: "customers" },
-            { label: "Meters", href: "/dashboard/meters", icon: "meter" },
             { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
+            { label: "Readings", href: "/dashboard/meter-readings", icon: "monitoring" },
+            { label: "Customers", href: "/dashboard/accounts/customers", icon: "group" },
+            { label: "Meters", href: "/dashboard/meters", icon: "speed" },
           ]
         : [
             { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-            { label: "Payments", href: "/dashboard/billings", icon: "billing" },
-            { label: "Usage", href: "/dashboard/usage", icon: "readings" },
-            { label: "Profile", href: "/change-password", icon: "profile" },
+            { label: "Payments", href: "/dashboard/billings", icon: "payments" },
+            { label: "Usage", href: "/dashboard/usage", icon: "monitoring" },
+            { label: "Profile", href: "/change-password", icon: "person" },
           ];
 
   return (
@@ -171,43 +124,63 @@ export function DashboardShell({
       {drawerOpen && (
         <button
           aria-label="Close navigation"
-          className="fixed inset-0 z-30 bg-[var(--deep)]/30 backdrop-blur-sm lg:hidden"
+          className="fixed inset-x-0 bottom-0 top-16 z-30 bg-[var(--deep)]/30 backdrop-blur-sm lg:inset-0 lg:hidden"
           onClick={() => setDrawerOpen(false)}
           type="button"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-[var(--line)] bg-[var(--surface)] shadow-[20px_0_50px_-35px_rgba(7,31,43,.55)] transition-transform ${
+        className={`fixed bottom-0 left-0 top-16 z-40 flex w-72 flex-col bg-[var(--surface-container-low)] shadow-[20px_0_50px_-35px_rgba(16,35,46,.24)] transition-transform lg:inset-y-0 lg:shadow-none ${
           drawerOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        } ${desktopNavigationOpen ? "lg:translate-x-0" : "lg:-translate-x-full"}`}
         id="dashboard-navigation"
       >
-        <div className="flex h-20 items-center gap-3 border-b border-slate-200 px-6">
+        <div className="flex h-20 items-center gap-3 px-6">
           <span
             aria-hidden="true"
-            className="flex size-10 items-center justify-center rounded-xl bg-teal-800 text-base font-bold text-white"
+            className="flex size-10 items-center justify-center rounded-xl bg-[#c5e7ff] text-[#001e2c]"
           >
-            O
+            <MaterialIcon name="water_drop" size={22} />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-950">
+            <p className="text-sm font-bold text-[var(--ink)]">
               OLOLOA WATER SERVICES
             </p>
-            <p className="truncate text-xs text-slate-500">MIS</p>
+            <p className="truncate text-xs text-[var(--muted)]">MIS</p>
           </div>
         </div>
 
-        <nav aria-label="Main navigation" className="flex-1 overflow-y-auto p-4">
-          <ul className="space-y-2">
+        <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-2">
+          <ul className="space-y-1">
+            <li>
+              <Link
+                aria-current={pathname === "/dashboard" ? "page" : undefined}
+                className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                  pathname === "/dashboard"
+                    ? "bg-[#c5e7ff] text-[#001e2c]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                }`}
+                href="/dashboard"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <MaterialIcon name="dashboard" />
+                Dashboard
+              </Link>
+            </li>
             {canReadMeters && (
               <li>
                 <Link
-                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-teal-50 hover:text-teal-900"
+                  aria-current={pathname.startsWith("/dashboard/meters") ? "page" : undefined}
+                  className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                    pathname.startsWith("/dashboard/meters")
+                      ? "bg-[#c5e7ff] text-[#001e2c]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                  }`}
                   href="/dashboard/meters"
                   onClick={() => setDrawerOpen(false)}
                 >
-                  <DrawerIcon name="meters" />
+                  <MaterialIcon name="speed" />
                   Meters
                 </Link>
               </li>
@@ -215,45 +188,96 @@ export function DashboardShell({
             {canAccessMeterReadings && (
               <li>
                 <Link
-                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-teal-50 hover:text-teal-900"
+                  aria-current={pathname.startsWith("/dashboard/meter-readings") ? "page" : undefined}
+                  className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                    pathname.startsWith("/dashboard/meter-readings")
+                      ? "bg-[#c5e7ff] text-[#001e2c]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                  }`}
                   href="/dashboard/meter-readings"
                   onClick={() => setDrawerOpen(false)}
                 >
-                  <DrawerIcon name="readings" />
+                  <MaterialIcon name="monitoring" />
                   Meter readings
                 </Link>
               </li>
             )}
+            {(canRecordPayments || canManageStaffAccounts) && (
+              <li>
+                <Link
+                  aria-current={pathname.startsWith("/dashboard/invoices") ? "page" : undefined}
+                  className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                    pathname.startsWith("/dashboard/invoices")
+                      ? "bg-[#c5e7ff] text-[#001e2c]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                  }`}
+                  href="/dashboard/invoices"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <MaterialIcon name="receipt_long" />
+                  Invoices
+                </Link>
+              </li>
+            )}
+            {(canManageStaffAccounts || bottomNavVariant === "customer") && (
+              <li>
+                <Link
+                  aria-current={pathname.startsWith("/dashboard/billings") ? "page" : undefined}
+                  className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                    pathname.startsWith("/dashboard/billings")
+                      ? "bg-[#c5e7ff] text-[#001e2c]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                  }`}
+                  href="/dashboard/billings"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <MaterialIcon name="payments" />
+                  Payments
+                </Link>
+              </li>
+            )}
             <li>
-              <details className="group">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-teal-50 hover:text-teal-900">
+              <details className="group" open={pathname.startsWith("/dashboard/accounts")}>
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-full px-4 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--surface-container)] hover:text-[var(--ink)]">
                   <span className="flex items-center gap-3">
-                    <DrawerIcon name="accounts" />
+                    <MaterialIcon name="group" />
                     Accounts
                   </span>
-                  <svg
-                    aria-hidden="true"
-                    className="h-4 w-4 transition group-open:rotate-180"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.75"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
+                  <MaterialIcon className="transition group-open:rotate-180" name="expand_more" size={18} />
                 </summary>
-                <ul className="mt-1 space-y-1 border-l border-slate-200 pl-3 ml-3">
+                <ul className="mt-1 space-y-1 pl-3">
                   {hasPersonalCustomerAccount && (
                     <li>
                       <Link
-                        className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-teal-50 hover:text-teal-900"
+                        className="flex min-h-10 items-center gap-2.5 rounded-full px-4 text-sm font-medium text-[var(--muted)] transition hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
                         href="/dashboard/my-customer-account"
                         onClick={() => setDrawerOpen(false)}
                       >
-                        <DrawerIcon name="customers" />
+                        <MaterialIcon name="person" size={18} />
                         My customer account
+                      </Link>
+                    </li>
+                  )}
+                  {canReadCustomers && (
+                    <li>
+                      <Link
+                        aria-current={
+                          pathname === "/dashboard/accounts/customers" ||
+                          pathname.startsWith("/dashboard/accounts/customers/")
+                            ? "page"
+                            : undefined
+                        }
+                        className={`flex min-h-10 items-center gap-2.5 rounded-full px-4 text-sm font-medium transition ${
+                          pathname === "/dashboard/accounts/customers" ||
+                          pathname.startsWith("/dashboard/accounts/customers/")
+                            ? "bg-[#c5e7ff] text-[#001e2c]"
+                            : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                        }`}
+                        href="/dashboard/accounts/customers"
+                        onClick={() => setDrawerOpen(false)}
+                      >
+                        <MaterialIcon name="group" size={18} />
+                        Customers
                       </Link>
                     </li>
                   )}
@@ -261,22 +285,23 @@ export function DashboardShell({
                     <>
                       <li>
                         <Link
-                          className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-teal-50 hover:text-teal-900"
-                          href="/dashboard/accounts/users"
+                          className={`flex min-h-10 items-center gap-2.5 rounded-full px-4 text-sm font-medium transition ${
+                            pathname.startsWith("/dashboard/accounts/operators") ||
+                            pathname.startsWith("/dashboard/accounts/users")
+                              ? "bg-[#c5e7ff] text-[#001e2c]"
+                              : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                          }`}
+                          aria-current={
+                            pathname.startsWith("/dashboard/accounts/operators") ||
+                            pathname.startsWith("/dashboard/accounts/users")
+                              ? "page"
+                              : undefined
+                          }
+                          href="/dashboard/accounts/operators"
                           onClick={() => setDrawerOpen(false)}
                         >
-                          <DrawerIcon name="users" />
-                          Manage users
-                        </Link>
-                      </li>
-                      <li>
-                        <Link
-                          className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-teal-50 hover:text-teal-900"
-                          href="/dashboard/accounts/invitations"
-                          onClick={() => setDrawerOpen(false)}
-                        >
-                          <DrawerIcon name="invitations" />
-                          Invitations
+                          <MaterialIcon name="manage_accounts" size={18} />
+                          Operators
                         </Link>
                       </li>
                     </>
@@ -287,62 +312,32 @@ export function DashboardShell({
             {canManageStaffAccounts && (
               <li>
                 <Link
-                  className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-teal-50 hover:text-teal-900"
+                  aria-current={pathname.startsWith("/dashboard/settings") ? "page" : undefined}
+                  className={`flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${
+                    pathname.startsWith("/dashboard/settings")
+                      ? "bg-[#c5e7ff] text-[#001e2c]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface-container)] hover:text-[var(--ink)]"
+                  }`}
                   href="/dashboard/settings"
                   onClick={() => setDrawerOpen(false)}
                 >
-                  <DrawerIcon name="settings" />
+                  <MaterialIcon name="settings" />
                   Settings
                 </Link>
               </li>
             )}
           </ul>
-          <section
-            aria-label="Quick access"
-            className="mt-4 hidden border-t border-slate-200 pt-4 lg:block"
-          >
-            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Quick access
-            </p>
-            <ul className="space-y-2">
-              {bottomItems.map((item) => {
-                const active =
-                  item.href === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname === item.href ||
-                      pathname.startsWith(`${item.href}/`);
-
-                return (
-                  <li key={`quick-${item.href}`}>
-                    <Link
-                      aria-current={active ? "page" : undefined}
-                      className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold transition ${
-                        active
-                          ? "bg-teal-50 text-teal-900"
-                          : "text-slate-700 hover:bg-teal-50 hover:text-teal-900"
-                      }`}
-                      href={item.href}
-                      onClick={() => setDrawerOpen(false)}
-                    >
-                      <BottomNavIcon name={item.icon} />
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
         </nav>
 
-        <div className="border-t border-slate-200 p-4">
+        <div className="p-4">
           <Link
-            className="mb-3 flex min-h-16 items-center gap-3 rounded-xl px-2 transition hover:bg-slate-50"
+            className="mb-3 flex min-h-16 items-center gap-3 rounded-2xl px-2 transition hover:bg-[var(--surface-container)]"
             href="/dashboard/account"
             onClick={() => setDrawerOpen(false)}
           >
             <span
               aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-900"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#c5e7ff] text-sm font-bold text-[#001e2c]"
             >
               {fullName
                 .split(/\s+/u)
@@ -352,71 +347,97 @@ export function DashboardShell({
                 .join("") || "U"}
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-slate-950">
+              <span className="block truncate text-sm font-semibold text-[var(--ink)]">
                 {fullName}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-slate-500">
+              <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
                 {email}
               </span>
             </span>
           </Link>
           <button
-            className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--surface-container)] px-4 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-container-high)]"
             onClick={() => void signOut()}
             type="button"
           >
+            <MaterialIcon name="logout" size={18} />
             Sign out
           </button>
         </div>
       </aside>
 
-      <div
-        className={`transition-[padding] duration-300 ${
-          drawerOpen ? "lg:pl-72" : ""
-        }`}
-      >
-        <header className="sticky top-0 z-20 flex h-16 items-center border-b border-[var(--line)]/70 bg-[var(--surface)]/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:px-6">
+      <div className={`min-w-0 transition-[padding] duration-300 ${desktopNavigationOpen ? "lg:pl-72" : "lg:pl-0"}`}>
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 bg-[var(--paper)]/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:px-6 lg:hidden">
+          <div className="flex min-w-0 items-center">
           <button
             aria-controls="dashboard-navigation"
             aria-expanded={drawerOpen}
             aria-label={drawerOpen ? "Close navigation" : "Open navigation"}
-            className="native-press mr-3 flex size-11 items-center justify-center rounded-[14px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]"
+            className="native-press mr-3 flex size-11 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)] lg:hidden"
             onClick={() => setDrawerOpen((isOpen) => !isOpen)}
             type="button"
           >
-            <svg
-              aria-hidden="true"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeWidth="1.75"
-              viewBox="0 0 24 24"
-            >
-              {drawerOpen ? (
-                <path d="m6 6 12 12M18 6 6 18" />
-              ) : (
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              )}
-            </svg>
+            <MaterialIcon name={drawerOpen ? "close" : "menu"} />
           </button>
-          <span
-            aria-hidden="true"
-            className="min-w-0 truncate text-sm font-extrabold tracking-[-0.02em] text-[var(--ink)] lg:hidden"
+            <span className="min-w-0 truncate text-base font-bold tracking-[-0.02em] text-[var(--ink)] lg:text-lg">
+              {pageTitle}
+            </span>
+          </div>
+          <Link
+            aria-label={`Open account for ${fullName}`}
+            className="flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--surface-container)] py-1 pl-1 pr-3 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-container-high)]"
+            href="/dashboard/account"
           >
-            {pageTitle}
-          </span>
-          <p className="hidden text-sm font-extrabold tracking-[-0.02em] text-[var(--ink)] lg:block">
-            Ololua MIS
-          </p>
+            <span className="grid size-8 place-items-center rounded-full bg-[#c5e7ff] text-xs font-bold text-[#001e2c]">
+              {fullName
+                .split(/\s+/u)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase())
+                .join("") || "U"}
+            </span>
+            <span className="hidden max-w-36 truncate sm:inline">{fullName}</span>
+          </Link>
         </header>
-        <main className="mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-[1560px] p-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">
+        <header className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-3 bg-[var(--paper)]/95 px-6 backdrop-blur-xl lg:flex">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              aria-controls="dashboard-navigation"
+              aria-expanded={desktopNavigationOpen}
+              aria-label={desktopNavigationOpen ? "Collapse navigation" : "Expand navigation"}
+              className="native-press flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)]"
+              onClick={() => setDesktopNavigationOpen((isOpen) => !isOpen)}
+              type="button"
+            >
+              <MaterialIcon name="menu" />
+            </button>
+            <span className="text-sm font-bold text-[var(--ink)]">
+              Ololua MIS
+            </span>
+          </div>
+          <Link
+            aria-label={`Open account for ${fullName}`}
+            className="flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--surface-container)] py-1 pl-1 pr-3 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-container-high)]"
+            href="/dashboard/account"
+          >
+            <span className="grid size-8 place-items-center rounded-full bg-[#c5e7ff] text-xs font-bold text-[#001e2c]">
+              {fullName
+                .split(/\s+/u)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase())
+                .join("") || "U"}
+            </span>
+            <span className="max-w-40 truncate">{fullName}</span>
+          </Link>
+        </header>
+        <main className="mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-[1560px] overflow-x-clip p-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-24 lg:p-8 lg:pb-8">
           {children}
         </main>
       </div>
       <nav
         aria-label="Primary mobile navigation"
-        className={`inset-x-0 bottom-0 z-20 border-t border-[var(--line)] bg-[var(--surface)]/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_32px_-24px_rgba(7,31,43,.55)] backdrop-blur-xl lg:hidden ${
+        className={`inset-x-0 bottom-0 z-20 bg-[var(--surface-container-low)] px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-20px_rgba(16,35,46,.3)] backdrop-blur-xl lg:hidden ${
           drawerOpen ? "hidden" : "fixed"
         }`}
       >
@@ -432,18 +453,18 @@ export function DashboardShell({
                   aria-current={active ? "page" : undefined}
                   className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-semibold transition ${
                     active
-                      ? "text-teal-800"
-                      : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                      ? "text-[#001e2c]"
+                      : "text-[var(--muted)] hover:text-[var(--ink)]"
                   }`}
                   href={item.href}
                   onClick={() => setDrawerOpen(false)}
                 >
                   <span
-                    className={`flex h-7 items-center justify-center rounded-full px-3 transition ${
-                      active ? "bg-teal-100" : ""
+                    className={`flex h-8 items-center justify-center rounded-full px-4 transition ${
+                      active ? "bg-[#c5e7ff]" : ""
                     }`}
                   >
-                    <BottomNavIcon name={item.icon} />
+                    <MaterialIcon name={item.icon} size={20} />
                   </span>
                   <span className="max-w-full truncate">{item.label}</span>
                 </Link>

@@ -29,8 +29,8 @@ export default async function NewMeterPage() {
     !(await userHasPermission(session.user.id, METER_MANAGE_PERMISSION))
   ) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add meter</h1>
+      <section className="app-card p-6">
+        <h1 className="sr-only text-2xl font-bold text-[var(--ink)] lg:not-sr-only">Add meter</h1>
         <p className="mt-3 text-sm text-slate-600">
           You do not have permission to manage meters.
         </p>
@@ -47,15 +47,15 @@ export default async function NewMeterPage() {
           { label: "Add meter" },
         ]}
       />
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <header className="mb-6">
-        <p className="mb-2 text-sm font-semibold text-teal-800">Assets</p>
-        <h1 className="sr-only text-2xl font-semibold text-slate-950 lg:not-sr-only">Add meter</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Create a physical meter record. It starts as active.
-        </p>
-      </header>
-      <MeterCreateForm />
+      <div className="rounded-[18px] bg-[var(--surface-container-low)] p-6 shadow-[var(--shadow-soft)] sm:p-8">
+        <header className="mb-6">
+          <p className="mb-2 text-sm font-semibold text-[var(--blue)]">Assets</p>
+          <h1 className="sr-only text-2xl font-bold text-[var(--ink)] lg:not-sr-only">Add meter</h1>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Create a physical meter record. It starts as active.
+          </p>
+        </header>
+        <MeterCreateForm />
       </div>
     </section>
   );

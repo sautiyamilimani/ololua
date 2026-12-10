@@ -9,6 +9,7 @@ import {
 } from "@/lib/settings/templates";
 import { useConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { MaterialIcon } from "@/components/ui/material-icon";
 
 type SettingsPayload = {
   invoiceDueDays: number;
@@ -156,9 +157,9 @@ export function SmsTemplateForm({
       className="space-y-6"
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <section className="rounded-xl border border-slate-200 p-4 sm:p-5">
+      <section className="rounded-[18px] bg-[var(--surface-container-low)] p-4 shadow-[var(--shadow-soft)] sm:p-5">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-950">
+          <h2 className="text-lg font-bold tracking-tight text-[var(--ink)]">
             Invoice due period
           </h2>
           <button
@@ -167,7 +168,7 @@ export function SmsTemplateForm({
                 ? "Cancel editing invoice due period"
                 : "Edit invoice due period"
             }
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)]"
             onClick={() => {
               if (editingInvoiceDueDays) {
                 setInvoiceDueDays(String(initialSettings.invoiceDueDays));
@@ -176,19 +177,16 @@ export function SmsTemplateForm({
             }}
             type="button"
           >
-            <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 24 24">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
+            <MaterialIcon name="edit" size={18} />
           </button>
         </div>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[var(--muted)]">
           Number of days a customer has to pay after a bill is issued.
         </p>
         {editingInvoiceDueDays ? (
           <div className="mt-4 flex items-center gap-2">
             <input
-              className="block min-h-11 w-28 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+              className="block min-h-11 w-28 rounded-xl border-0 bg-[var(--surface-container)] px-3 py-2.5 text-base text-[var(--ink)] outline-none transition focus:ring-2 focus:ring-[var(--blue)]"
               id="invoiceDueDays"
               max={365}
               min={1}
@@ -196,7 +194,7 @@ export function SmsTemplateForm({
               type="number"
               value={invoiceDueDays}
             />
-            <span className="text-sm font-medium text-slate-700">days</span>
+            <span className="text-sm font-medium text-[var(--muted)]">days</span>
           </div>
         ) : (
           <p className="mt-4 text-2xl font-semibold text-slate-950">
@@ -205,7 +203,7 @@ export function SmsTemplateForm({
         )}
         {editingInvoiceDueDays && (
           <button
-            className="mt-3 min-h-10 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="mt-3 min-h-10 rounded-full bg-[var(--blue)] px-4 text-sm font-bold text-white disabled:opacity-60"
             disabled={submitting}
             onClick={() => setSubmittingKey("invoiceDueDays")}
             type="submit"
@@ -246,15 +244,15 @@ export function SmsTemplateForm({
         },
       ].map((field, index) => (
         <section
-          className="border-t border-slate-200 pt-6 first:border-t-0 first:pt-0"
+          className="rounded-[18px] bg-[var(--surface-container-low)] p-4 shadow-[var(--shadow-soft)] sm:p-5"
           key={field.id}
         >
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
+              <p className="text-xs font-bold uppercase tracking-wide text-[var(--blue)]">
                 SMS message {index + 1}
               </p>
-              <label className="mt-1 block text-lg font-semibold tracking-tight text-slate-950" htmlFor={field.id}>
+              <label className="mt-1 block text-lg font-bold tracking-tight text-[var(--ink)]" htmlFor={field.id}>
                 {field.label}
               </label>
             </div>
@@ -264,7 +262,7 @@ export function SmsTemplateForm({
                   ? `Cancel editing ${field.label}`
                   : `Edit ${field.label}`
               }
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface-container)] text-[var(--ink)]"
               onClick={() => {
                 if (editingCards[field.keyName]) {
                   field.setValue(initialSettings[field.keyName]);
@@ -276,15 +274,12 @@ export function SmsTemplateForm({
               }}
               type="button"
             >
-              <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 24 24">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
+              <MaterialIcon name="edit" size={18} />
             </button>
             {editingCards[field.keyName] && (
               <div className="flex flex-wrap gap-2">
                 <button
-                  className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--surface-container)] px-3 text-xs font-semibold text-[var(--ink)]"
                   onClick={async () => {
                     const confirmed = await confirm({
                       title: "Clear this message template?",
@@ -296,10 +291,11 @@ export function SmsTemplateForm({
                   }}
                   type="button"
                 >
-                  Create new
+                  <MaterialIcon name="add" size={16} />
+                  New wording
                 </button>
                 <button
-                  className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800"
+                  className="min-h-9 rounded-full bg-[var(--surface-container)] px-3 text-xs font-semibold text-[var(--ink)]"
                   onClick={() => field.setValue(DEFAULT_SMS_TEMPLATES[field.keyName].value)}
                   type="button"
                 >
@@ -311,7 +307,7 @@ export function SmsTemplateForm({
           {editingCards[field.keyName] ? (
             <>
               <textarea
-                className="block min-h-28 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-700 focus:ring-4 focus:ring-teal-700/15"
+                className="block min-h-28 w-full rounded-xl border-0 bg-[var(--surface-container)] px-3 py-2.5 text-base text-[var(--ink)] outline-none transition focus:ring-2 focus:ring-[var(--blue)]"
                 id={field.id}
                 maxLength={1000}
                 onChange={(event) => field.setValue(event.target.value)}
@@ -320,7 +316,7 @@ export function SmsTemplateForm({
               <div className="mt-2 flex flex-wrap gap-2">
                 {DEFAULT_SMS_TEMPLATES[field.keyName].placeholders.map((placeholder) => (
                   <button
-                    className="inline-flex min-h-8 items-center rounded-full border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-900"
+                    className="inline-flex min-h-8 items-center rounded-full bg-[var(--surface-container)] px-2.5 text-xs font-semibold text-[var(--blue)]"
                     key={placeholder}
                     onClick={() => {
                       const textarea = document.getElementById(field.id) as HTMLTextAreaElement | null;
@@ -349,7 +345,7 @@ export function SmsTemplateForm({
           )}
           {editingCards[field.keyName] && (
             <button
-              className="mt-3 min-h-10 rounded-lg bg-teal-800 px-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="mt-3 min-h-10 rounded-full bg-[var(--blue)] px-4 text-sm font-bold text-white disabled:opacity-60"
               disabled={submitting}
               onClick={() => setSubmittingKey(field.keyName)}
               type="submit"

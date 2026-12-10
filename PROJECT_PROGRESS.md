@@ -25,7 +25,7 @@ Build a reliable Water Services Management Information System for Ololua. Correc
 
 ## 4. Current stage and progress
 
-**Current approved scope: Stage 4 - Frontend customer and staff workflows.** The current email-verification task extends the existing customer registration and invitation flows, with its supporting schema/API/business logic explicitly approved by the user. Broader billing, payment, and PWA work remains out of scope.
+**Current approved stage: Stage 4 - Frontend invoice/billing workflows.** The approved M-Pesa STK backend initiation and callback flow are implemented and tested locally; invoice UI integration is now implemented and visually checked at mobile, tablet, and desktop sizes. Staff-confirmed M-Pesa payments remain separate from STK prompts. No Vercel deployment or production database operation was performed.
 
 Completed in the initial task:
 
@@ -510,15 +510,18 @@ At worker completion, the next step was to request Stage 4 approval for those pa
 
 This section is the current continuation note for a fresh Copilot session/account. Read `AGENTS.md`, this progress file, and the relevant API contract before making changes; do not rely on the previous conversation being available.
 
-- Current approved scope: Stage 4 authentication pages, staff account management, and customer invitations. A full customer portal and PWA work still require separate approval.
+- Current approved feature: staff-recorded M-Pesa payments plus a separate Daraja STK Push request. Use the sandbox only; credentials must remain outside source/logs and should be in `.env.local`. The user said they are currently in `.env`; both files are ignored, but the project convention is `.env.local`.
+- Stage 1 database prerequisite is complete: migration `0036_closed_mimic.sql` makes `paid_at` nullable and was applied and verified on the loopback development database. Existing payment rows already contain `PENDING`, payer phone, checkout request ID, and merchant request ID fields; see the Daraja STK Push section below for test and verification results.
+- Payment prerequisites are complete: migrations `0033`-`0035`, transactional writers, API contract, and `POST /api/invoices/[invoiceId]/payments` are implemented and verified against the loopback development database only.
+- Development session decision: with `NODE_ENV=development`, all staff roles have a 12-hour sliding idle timeout; customer sessions remain 30 days. Production policy is unchanged (admins/superadmins 5 minutes, other staff 12 hours, customers 30 days). Admin cookies remain browser-session cookies. An already-expired short admin session cannot be revived; sign in again to create a new development session.
 - The invitation, login/session/logout, and password-reset APIs and the one-shot SMTP outbox worker are implemented. The `/sign-in`, `/accept-invitation`, `/forgot-password`, and `/reset-password` pages are implemented; see sections 13-15.
 - One explicitly approved local-development superadmin setup email was sent and marked sent after the user confirmed sender review. No other queued application email was sent. For future sends, require a reachable `APP_ORIGIN` and sender review; SMTP acceptance does not guarantee inbox placement, and the earlier standalone Gmail test landed in Spam.
 - Migration `0012_add_invitation_customer_targets.sql` was applied to the loopback development database; the Drizzle journal has 13 entries. No production migration or production data change was made.
 - The Stage 3 implementation was pushed as `d6309942c0a030c1179d12fbd6cd4078b7a072db`; invitation/reset pages as `5f8461b9ea8b55fd5765440753970de16f2ed200`; and the sign-in page as `77004cf90a1aa848519d542323e5ee26f1876460`. `.env` was not staged. The forgot-password request page in section 15 is newer and uncommitted.
 - Verification recorded for this implementation: TypeScript, lint, auth unit/integration tests, email outbox integration tests, production build, Drizzle generation, SMTP credential verification (no email sent), and production dependency audit passed. See section 11 for exact commands and results; do not rerun SMTP sending as a handoff check.
-- Before future database changes, confirm the supplied ERD is available; it was provided as a conversation attachment and is not stored in the repository. Do not infer missing schema/business rules.
+- Use the `olulua-erd` workspace copy as the primary database design source; do not infer missing schema/business rules.
 
-Recommended next action: choose the next customer-facing feature; a read-only customer directory is a bounded follow-up. Do not begin PWA work without separate approval.
+Recommended next action: review and approve the STK Push request/callback API contract. Do not begin Route Handler implementation until the next stage is approved; do not access production or send live M-Pesa requests.
 
 - A separate `.env.example` modification was present during earlier Stage 4 work and was deliberately left untouched. The latest status check no longer shows a working-tree change for that file.
 
@@ -4646,10 +4649,1414 @@ Verification:
   passed, 3 tests covering explicit production confirmation, exact remote
   database-host matching, and HTTPS/non-loopback app-origin requirements.
 - `git diff --check`: passed.
-- The production bootstrap command was not run; no production database was
-  changed.
+- Authenticated Vercel CLI and linked the workspace to the confirmed `olulua`
+  project in scope `sauitiyamilimani-2448`.
+- The Vercel production-environment preflight confirmed the expected Neon
+  host, a non-loopback HTTPS `APP_ORIGIN`, and the configured outbox encryption
+  key.
+- Ran the production bootstrap once through Vercel's production environment.
+  It issued the initial invited Superadmin and queued the setup email. It did
+  not run migrations, set a password, or send email.
+- `npm run email:verify-smtp` equivalent via the Vercel production environment
+  passed; no email was sent by this verification.
+- Read-only queue verification found exactly one claimable invitation (the
+  new Superadmin invitation) and zero exhausted invitation rows the worker
+  would update.
+- With the user's explicit approval, processed one invitation using the
+  existing outbox function's `templateKey: "invitation"` filter and
+  `limit: 1`. Result: `processed=1`, `sent=1`, `retried=0`, `failed=0`.
+- Read-only verification confirmed the target outbox row is `sent`, has a
+  `sent_at` value, and has one attempt. No other email was processed. SMTP
+  acceptance does not guarantee inbox placement; check spam if it is not in
+  the inbox.
+- The Vercel CLI updated local `.env.local` with a `VERCEL_OIDC_TOKEN`; its
+  value was not read or logged. Keep the file ignored.
 
-Next step: review the Neon database hostname and Vercel production environment
-configuration, then explicitly approve running the documented one-time
-bootstrap command. Do not enable or process the email outbox until the app
-origin and sender delivery settings have been reviewed.
+Next step: the Superadmin should open the invitation email, including the spam
+folder if needed, follow the link before its 72-hour expiry, and choose a
+password. No further email or database operations are pending.
+
+## Manual payment recording API contract (Stage 2 contract defined)
+
+The user resumed implementation in development mode and confirmed the
+payment-recording API choices:
+
+- A manual payment targets only the invoice from which the user initiated the
+  action. Any excess becomes credit for that invoice's meter assignment.
+- The Director role key is `director`.
+- Every new payment requires a durable `Idempotency-Key`; retries with the
+  same request must not create another payment.
+
+Implementation:
+
+- Added `docs/api/payments.md` with the proposed
+  `POST /api/invoices/{invoiceId}/payments` contract, authorization and CSRF
+  rules, request/response shapes, idempotency behavior, transaction
+  requirements, and errors.
+- No Route Handler, payment writer, schema, migration, seed execution, or
+  database operation was performed in this contract-definition task.
+
+Open implementation prerequisites:
+
+- The payment table does not yet persist an idempotency key.
+- The `director` role and `payments.record` grants for admin, superadmin, and
+  director are not in the current authentication seed.
+- The payment, reversal, correction, and credit-transfer writers still need
+  to be reconciled with migrations `0033` and `0034`. Keep those migrations
+  unapplied until the writers are updated and verified.
+
+Verification:
+
+- Documentation-only change; no test command was required.
+- Development mode was not used to access a database during this task.
+
+Next task: update the Stage 1 ERD and Drizzle schema for durable payment
+idempotency, add the confirmed Director role and payment-recording grants to
+reference data, then update and test the payment-related writers before
+applying the reviewed migrations to the approved loopback development
+database.
+
+## Live service-account creation issue (diagnosis incomplete)
+
+The user reports the deployed live application does not allow service-account
+creation. The current workspace still contains the customer detail page's
+service-account create form and the `POST /api/customer-meter-accounts`
+handler. The user's uncommitted `dashboard-shell.tsx` change only reorders an
+officer bottom-navigation item and does not touch account creation.
+
+The create form is conditional on:
+
+- the user having `customers.manage`;
+- the customer being active; and
+- an active service variant being available for the selected category.
+
+The production Superadmin bootstrap only seeded authentication roles,
+permissions, and role-permission grants; it did not seed active service
+variants or service configuration. Missing active variants are therefore a
+plausible production cause, but this was not confirmed.
+
+Attempted a read-only Vercel production check of active service variants,
+zones, and management grants. It failed before returning results because the
+Vercel API timed out (`network_error`). No production data was modified, and
+`.env` was not inspected.
+
+Blocker: the exact live symptom is unknown (missing create control, empty
+variant choices, or a request error). Ask the user what the live page displays
+and, if submission fails, the HTTP status/error code shown in the UI or
+browser Network panel. Do not seed production service data or change
+authorization until the cause is established.
+
+The user clarified that the target is Domestic Water, the customer is active,
+no current Domestic Water account exists, and the signed-in user is Admin.
+The user authorized seeding the necessary live testing database reference
+rows, clarifying that this live deployment is pre-production.
+
+Seed attempt status:
+
+- The Vercel CLI could not reach its API to load the linked production
+  environment; the read-only request timed out.
+- A local dotenv preflight loaded `.env.local` and `.env`, then refused to
+  connect because the configured database hostname did not match the
+  previously authorized Neon hostname. No connection or database write was
+  made.
+- Do not use the development seed. It creates sample customers/accounts/meters
+  and inserts an unconfirmed tariff rate.
+
+Blocker: the authorized Neon test database connection is unavailable through
+Vercel and is not configured in the local environment. For a safe retry,
+configure its `DATABASE_URL` in ignored `.env.local` without sharing it, or
+restore Vercel CLI environment access. The seed must continue to refuse any
+hostname other than the confirmed test hostname. Seed only approved service
+type/unit/variant reference rows after a read-only target preflight; do not
+add a tariff, zone, or sample customer data.
+
+Follow-up: the user clarified the symptom is that no create option appears,
+with no error. In the customer detail page, Domestic Water creation is
+intentionally replaced with a notice when a non-closed Domestic Water account
+already exists; additional meters should be assigned to that account. For any
+category, the create panel is absent if the viewer lacks `customers.manage` or
+the customer is inactive. Missing service variants would show a "No active
+... service variants are available" notice rather than hide the create panel.
+The user must identify which category and whether the customer already has a
+current Domestic Water account before treating this as a bug.
+
+The user clarified that the target is Domestic Water, the customer is active,
+no current Domestic Water account exists, and the signed-in user is Admin.
+The user authorized seeding necessary service references in the live
+pre-production Neon database and chose to run the SQL manually in Neon.
+
+The customer detail page requires an active `service_variants` row to render
+the Domestic Water account form. If there are no active variants in that
+category, it shows a no-active-variants message instead of the form. Active
+zones are optional for account creation. A tariff is not required to create
+the account; the approved tariff rate remains unresolved and must not be
+invented.
+
+Seed attempt status:
+
+- The Vercel CLI could not reach its API to load its linked production
+  environment; a read-only request timed out.
+- A local dotenv preflight refused to connect because its configured database
+  hostname did not match the previously authorized Neon hostname. No
+  connection or database write was made.
+- Do not use the development seed. It creates sample customers/accounts/meters
+  and inserts an unconfirmed tariff rate.
+- The user selected manual execution in Neon SQL Editor. Provide an
+  idempotent transaction for only the existing `WATER`, `M3`, and
+  `DOMESTIC_WATER` reference rows. Do not add a tariff, zone, or sample
+  customer data. The SQL was provided to the user but has not been executed.
+
+## Scroll-aware mobile add-action floating buttons (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Implementation:
+
+- Added a reusable mobile scroll FAB in
+  `src/components/ui/mobile-scroll-fab.tsx`.
+- The FAB hides while scrolling down and returns while scrolling up or near
+  the top of the page.
+- On small screens, the Customers directory uses a circular `Add customer`
+  FAB instead of the header text button.
+- On small screens, the Meters directory uses a circular `Add meter` FAB
+  instead of the header text button.
+- On small screens, the Meter Readings page uses a circular `Add new` reading
+  FAB while preserving the existing dialog and submission behavior.
+- The original text controls remain in their existing headers at tablet and
+  desktop widths and are replaced by circular actions below `sm` (640px).
+
+Files changed:
+
+- `src/components/ui/mobile-scroll-fab.tsx`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/app/dashboard/meter-readings/page.tsx`
+- `src/components/meters/meter-reading-submit-form.tsx`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint for all changed UI files: passed.
+- `npm run build`: passed. Compiled, type-checked, collected page data, and
+  generated all routes successfully.
+- The local Next.js development server responded with HTTP 200 at
+  `http://localhost:3000/sign-in`.
+- An available browser page opened the sign-in route successfully.
+- Required 360px, 390px, tablet, and 1440px authenticated screenshots could
+  not be completed because the browser was not authenticated for a
+  management account. The sign-in route itself does not exercise the protected
+  FAB pages.
+
+Blocker:
+
+- Restore an authenticated local Admin or Superadmin browser session, then
+  verify the Customers, Meters, and Meter Readings pages at 360px and 390px,
+  test downward/upward scroll visibility, verify one tablet width (768px or
+  1024px), and verify 1440px.
+- Do not mark mandatory UI screenshot verification complete until those
+  screenshots and interactions are inspected.
+
+Recommended next task:
+
+- Restore the management browser session and complete the FAB screenshot
+  verification. Then continue only one approved product task at a time.
+
+## Optional notes as collapsed disclosures (implementation complete; cross-screen UI verification incomplete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Implementation:
+
+- Added the reusable `OptionalNoteDisclosure` control. Optional note fields
+  now start collapsed behind an icon and `Add note` text; the control toggles
+  to `Hide note` when expanded.
+- Applied it to customer create/edit, customer service-account create, meter
+  create/edit, and meter-reading submission forms.
+- Kept existing note controls mounted while collapsed so saved note values
+  remain part of edit-form submissions, and kept customer-form draft state.
+- Left required meter-removal and reading-correction reasons unchanged.
+- No request data was submitted during UI checks.
+
+Files changed:
+
+- `src/components/ui/optional-note-disclosure.tsx`
+- `src/components/customers/customer-form.tsx`
+- `src/components/customers/customer-edit-control.tsx`
+- `src/components/customers/customer-meter-account-form.tsx`
+- `src/components/meters/meter-form.tsx`
+- `src/components/meters/meter-edit-control.tsx`
+- `src/components/meters/meter-reading-submit-form.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on all changed component files: passed.
+- `npm run build`: passed.
+- Browser verification URL: `http://localhost:3000/dashboard/accounts/customers/new`.
+- Tested the customer details step at 360x844, 390x844, 768x1000, and
+  1440x1000. The note was collapsed at 360, expanded at 390, and collapsed
+  at 768 and 1440. Layout and state were visually inspected; no clipping or
+  horizontal overflow was observed in the screenshot views.
+- Tested collapsed-by-default, open, close, draft retention while collapsed,
+  and reopen. All assertions passed.
+- Screenshot files and the short UI demonstration are stored in the session
+  files directory:
+  `C:\Users\gregs\.copilot\session-state\0001e54c-49eb-4524-a67b-5e2fd994e475\files\optional-note-360.png`,
+  `optional-note-390.png`, `optional-note-768.png`,
+  `optional-note-1440.png`, and `optional-note-disclosure.webm`.
+- No form was submitted and no database records were changed.
+
+Blocker:
+
+- Cross-screen browser checks for meter creation and the remaining protected
+  edit/account/reading forms were not completed. Navigating to
+  `/dashboard/meters/new` redirected the shared browser to `/sign-in`; do not
+  bypass authentication. Type checking, lint, and production build passed,
+  but mandatory UI verification for every affected screen remains incomplete.
+
+Recommended next task:
+
+- Restore the authorized local management session, then visually verify the
+  same disclosure and form submission preservation on customer edit,
+  service-account creation, meter create/edit, and meter-reading submission
+  screens before considering this UI task fully verified.
+
+## Mobile breadcrumbs and navigation drawer reachability (implementation complete; UI verification blocked)
+
+Current approved stage: Stage 4 - Frontend.
+
+Implementation:
+
+- The shared breadcrumb navigation is hidden below the `sm` breakpoint and
+  remains available at tablet and desktop widths.
+- On mobile, the navigation drawer and its click-to-close backdrop now begin
+  below the 64px dashboard header. The hamburger/close toggle therefore stays
+  visible and clickable while the drawer is open; outside-click dismissal is
+  retained.
+- At the `lg` breakpoint, the drawer and backdrop return to their full-height
+  desktop positioning.
+
+Files changed:
+
+- `src/components/navigation/breadcrumbs.tsx`
+- `src/components/dashboard/dashboard-shell.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- The original issue was reproduced: when the mobile drawer was open, its
+  panel covered the header's close toggle.
+- `npx tsc --noEmit`: passed.
+- `npx eslint src/components/navigation/breadcrumbs.tsx src/components/dashboard/dashboard-shell.tsx`: passed.
+- `npm run build`: passed; Next.js compiled, type-checked, and generated all
+  application routes successfully.
+- `git diff --check`: passed. Git reported only existing LF-to-CRLF
+  normalization warnings for other modified files.
+- `http://localhost:3000/dashboard/meter-readings` redirected to
+  `/sign-in`, both from the local HTTP check and a fresh browser page. No
+  authentication was bypassed.
+- The mobile/tablet/desktop screenshots, hamburger open/close interaction,
+  outside-click dismissal, and short behavior video could not be verified
+  because the browser has no authenticated management session.
+- No application data was changed.
+
+Blocker:
+
+- Restore an authorized local management session in the browser, then verify
+  the drawer open/close and outside-click behavior at 360px and 390px, check
+  breadcrumb visibility at those widths and at tablet/desktop widths, and
+  capture the required screenshots/video before marking this UI task complete.
+
+Recommended next task:
+
+- Complete the required authenticated responsive-browser verification for
+  this change and the previously incomplete optional-note UI checks.
+
+## Customer email verification badge and invitation action (complete)
+
+Current approved stage: Stage 4 - Frontend.
+
+Implementation:
+
+- Customer detail pages now show a green check and `Verified` badge beside
+  the email when `email_verified_at` is set.
+- Unverified customers show the `Invite customer` disclosure instead of the
+  previous yellow warning when the staff user is authorized to issue customer
+  invitations. It reuses the existing invitation API flow.
+- Staff who can read the customer but cannot issue invitations see a neutral
+  `Not verified` badge; no unauthorized invitation action is offered.
+- Invitation eligibility follows the existing rule: administrators and
+  superadministrators, or staff with `invitations.create_customer`.
+
+Files changed:
+
+- `src/app/dashboard/accounts/customers/[customerId]/page.tsx`
+- `src/components/customers/customer-email-verification-control.tsx` (renamed)
+- `src/components/customers/customer-invitation-control.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npx eslint src/app/dashboard/accounts/customers/[customerId]/page.tsx src/components/customers/customer-invitation-control.tsx`: passed.
+- `npm run build`: passed; Next.js compiled, type-checked, and generated all
+  application routes successfully.
+- `git diff --check`: passed. Only existing LF-to-CRLF normalization warnings
+  were reported for unrelated modified files.
+- Browser URL: `http://localhost:3000/dashboard/accounts/customers/{customerId}`.
+  Verified and unverified customer states were both observed. The green check
+  badge was visible on verified records; the invitation disclosure appeared
+  on an unverified record.
+- Open/close interaction for the invitation disclosure passed at 390px; the
+  existing invitation form appeared and was closed without submission.
+- Responsive layout was checked at 360x844, 390x844, 768x1000, and
+  1440x1000. No horizontal overflow was observed. Redacted email-card
+  screenshots were captured and visually inspected at these widths; the
+  expanded invitation state was also inspected at 390px.
+- Redacted UI evidence and the script used to produce it are stored in the
+  session files directory:
+  `customer-email-invitation-open-390.png`,
+  `customer-email-invitation-demo.webm`, and
+  `customer-email-verification-demo.js`.
+- The invitation form was not submitted. No invitation was created or email
+  sent during verification.
+
+Recommended next task:
+
+- Complete the previously blocked optional-note browser verification for the
+  customer edit, service-account, meter, and reading screens.
+
+## Cash payment action - Stage 1 writer reconciliation (complete)
+
+Approval and scope:
+
+- The user approved a working cash-payment flow, launched per invoice from the
+  invoice register. This does not approve an enabled UI button before payment
+  recording works.
+- Work restarted at Stage 1 for the payment-specific prerequisites. Do not
+  add the invoice UI until the payment Route Handler is implemented and
+  verified.
+
+Completed in this step:
+
+- Updated `olulua-erd` and the Drizzle payment schema with a unique nullable
+  `idempotency_key`. Historical rows can remain null; the updated writer
+  populates the key for every new payment.
+- Added the confirmed `director` role and granted `payments.record` in the
+  authentication seed to Admin, Superadmin, and Director only. The approved
+  development seed synchronized these grants to the loopback database.
+- Generated migration `drizzle/0035_broad_turbo.sql`. It adds the nullable
+  `varchar(100)` column and a unique constraint. It was reviewed and applied
+  to the loopback development database with user approval.
+- Updated the payment API contract with the current schema/seed status and
+  migration boundary.
+- Reworked `recordPayment` to target one invoice, require a UUID idempotency
+  key, serialize concurrent same-key requests, replay matching requests, and
+  apply any overpayment only to that invoice's meter-assignment credit.
+- Centralized invoice settlement across payment allocations, allocation
+  reversals, credit-allocation ledger entries, and reading corrections.
+  Updated invoice creation to apply eligible meter-assignment credit
+  transactionally and record an invoice-linked allocation ledger entry.
+- Updated payment reversal and meter-reading correction to preserve
+  meter-assignment credit scope. Updated invoice-register and account-balance
+  calculations so allocated credit settles only its invoice and does not
+  inflate available account credit.
+- Updated instant and cross-customer credit transfers to identify source and
+  destination meter assignments. Existing pending `ACCOUNT_LEGACY` transfers
+  remain confirmable and create legacy-scoped ledger entries.
+- Added/updated focused unit and database integration tests for invoice
+  idempotency, credit allocation, transfer scope, and legacy transfer
+  confirmation. The unit and database integration suites pass.
+- Applied reviewed migrations `0033`-`0035` and ran `npm run db:seed` only
+  against the approved loopback `olulua` development database. The seed also
+  ensures development lookup/demo data and sets `invoice_due_days` to 14.
+
+Files changed for this step:
+
+- `olulua-erd`
+- `src/lib/db/schema/customer-meter-payments.ts`
+- `src/lib/db/auth-seed.ts`
+- `drizzle/0035_broad_turbo.sql`
+- `drizzle/meta/0035_snapshot.json`
+- `drizzle/meta/_journal.json`
+- `docs/api/payments.md`
+- `PROJECT_PROGRESS.md`
+- `src/lib/payments/management.ts`, `management.integration.test.ts`,
+  `input.ts`, `input.test.ts`, `invoice-settlement.ts`,
+  `invoice-settlement.test.ts`, `credit-balance.ts`, `reversal.ts`, and
+  `credit-transfer.ts` with its integration tests
+- `src/lib/meter-readings/management.ts` and its integration tests,
+  `src/lib/meter-readings/correction.ts`, `src/lib/meter-billings/query.ts`,
+  `src/lib/payments/account-balance.ts`, and `package.json`
+
+Not completed:
+
+- No payment Route Handler or invoice payment UI has been added.
+- No production database was accessed.
+
+Verification:
+
+- Reviewed migration SQL before application: `0033` adds composite account/assignment
+  references and ledger integrity checks; `0034` preserves existing rows as
+  `ACCOUNT_LEGACY` while defaulting new rows to `METER_ASSIGNMENT`; `0035`
+  adds a nullable unique payment idempotency key.
+- `npm run db:generate`: passed; no schema changes remain ungenerated.
+- `npm run db:migrate`: passed; pending migrations `0033`-`0035` were applied
+  to loopback `localhost/olulua` only.
+- `npm run db:seed`: passed against the approved loopback database.
+- Live PostgreSQL inspection confirmed the nullable unique payment
+  `idempotency_key`, credit-scope and assignment columns/defaults, composite
+  foreign keys, credit-scope/sign/reference checks, and unique indexes.
+  `payments.record` is granted to exactly `admin`, `director`, and
+  `superadmin`.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on all changed payment and meter-reading writer/test files:
+  passed.
+- `npm run test:payments`: passed, 5 tests.
+- `npm run test:credit-transfers`: passed, 3 tests.
+- `npm run test:payment-reversals`: passed, 2 tests.
+- `npm run test:credit-transfer-lifecycle`: passed, 1 test.
+- `npm run test:meter-readings`: passed, 5 tests.
+- `npm run test:payments:db`: passed, 1 test.
+- `npm run test:credit-transfers:db`: passed, 8 tests, including accepted
+  assignment-scoped and legacy transfers and rejected missing/mismatched
+  assignment constraints (`23514` and `23503`).
+- `npm run test:meter-readings:db`: passed, 7 tests, including applying
+  existing assignment credit to a new invoice.
+- Verified test cleanup left zero payment-task fixture users, customers,
+  variants, or receipts.
+- `git diff --check`: passed; Git reported existing LF-to-CRLF normalization
+  warnings for unrelated modified files.
+- Initial integration runs exposed stale test fixtures (same-month readings,
+  duplicate Domestic Water accounts, account IDs passed to assignment-based
+  transfer writers, and overlong receipt fixture values); those fixtures were
+  corrected before the final passing runs.
+
+Recommended next task:
+
+- Implement `POST /api/invoices/[invoiceId]/payments` from
+  `docs/api/payments.md`, with request validation, CSRF/origin protection,
+  idempotency handling, and consistent responses. Keep the invoice UI out of
+  scope until the handler is implemented and verified.
+
+## Invoice payment Route Handler (complete)
+
+Current approved stage: Stage 2 - Backend Route Handlers. The approved
+invoice-targeted cash-payment flow is now ready for its frontend task.
+
+Objective:
+
+- Implement and verify the payment API contract for a staff-recorded payment
+  launched from one invoice.
+
+Implementation:
+
+- Added `POST /api/invoices/[invoiceId]/payments`.
+- Enforced exact `APP_ORIGIN` matching, CSRF protection, JSON content type,
+  UUID invoice and idempotency keys, strict body validation, and the 16 KiB
+  request limit.
+- Reused the transactional payment writer for session/role revalidation,
+  invoice balance checks, allocation, assignment-scoped excess credit, and
+  durable idempotency.
+- Mapped expected authorization, validation, invoice, reference, and
+  idempotency outcomes to the documented response codes.
+- Returned `201` for a new payment and `200` for a replay. Replays preserve
+  the stored payment status and timestamp rather than inventing response
+  values.
+- Updated the payment contract to reflect the implemented endpoint and
+  verified behavior.
+
+Files changed for this task:
+
+- `src/app/api/invoices/[invoiceId]/payments/route.ts`
+- `src/lib/auth/response.ts`
+- `src/lib/payments/management.ts`
+- `src/lib/payments/management.integration.test.ts`
+- `docs/api/payments.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- Loopback HTTP smoke tests against `http://localhost:3000/api/invoices/{invoiceId}/payments`:
+  CSRF failure returned `403 CSRF_FAILED`; invalid invoice UUID and unknown
+  body property returned `400 VALIDATION_ERROR`; missing session returned
+  `401 UNAUTHENTICATED`. All checked responses used `Cache-Control: no-store`.
+- A temporary loopback fixture request created a cash payment and returned
+  `201`, allocating the invoice balance and creating only the excess as
+  meter-assignment credit. Repeating the same request and key returned `200`
+  with the same payment ID and timestamp. The temporary smoke script was
+  removed; cleanup assertions confirmed no payment, invoice, customer, or
+  user fixture remained.
+- `npx tsc --noEmit`: passed.
+- `npx eslint 'src/app/api/invoices/[invoiceId]/payments/route.ts' src/lib/auth/response.ts src/lib/payments/management.ts src/lib/payments/management.integration.test.ts`: passed.
+- `npm run test:payments`: passed, 5 tests.
+- `npm run test:payments:db`: passed, 1 loopback PostgreSQL integration test,
+  including payment idempotency and meter credit.
+- `git diff --check`: passed; Git reported existing LF-to-CRLF normalization
+  warnings for unrelated modified files.
+- The existing Next.js dev server was used for HTTP checks. A build was not
+  run to avoid contention over its shared `.next` directory. No UI was
+  changed, so screenshot verification was not applicable.
+- No production database was accessed or changed.
+
+Recommended next task:
+
+- Resolve the payment-method and M-Pesa workflow ambiguity with the user before
+  changing the invoice payment UI or API contract.
+
+## Development-only staff session timeout (complete)
+
+Objective:
+
+- Give every staff role a 12-hour sliding idle timeout during local development,
+  while preserving the approved customer and production policies.
+
+Implementation:
+
+- `getSessionPolicy` now uses a 12-hour idle timeout for all staff roles only
+  when `NODE_ENV` is `development`.
+- Development admin and superadmin cookies remain browser-session cookies.
+- Customer sessions remain 30 days. Outside development, admin and
+  superadmin sessions remain 5 minutes and other staff sessions remain
+  12 hours.
+- Updated the authentication contract and added tests for development and
+  production behavior.
+- An already-expired session created under the old short admin timeout cannot
+  be extended. Signing in again creates a fresh session under the new policy.
+
+Files changed:
+
+- `src/lib/auth/policy.ts`
+- `src/lib/auth/policies.test.ts`
+- `docs/api/authentication.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- `npm run test:auth`: passed, 15 tests.
+- `npx eslint src/lib/auth/policy.ts src/lib/auth/policies.test.ts`: passed.
+- `git diff --check`: passed; Git emitted only line-ending normalization
+  warnings for unrelated modified files.
+- No migration or database operation was needed. Production was not accessed.
+
+## Daraja STK Push database prerequisite (migration applied and verified)
+
+Confirmed decisions:
+
+- “Record payment” is for a staff-confirmed M-Pesa payment. “Request payment”
+  will initiate an STK Push.
+- M-Pesa is the only selectable method; cash is excluded.
+- STK Push uses the customer's saved phone number, editable by staff.
+- The invoice outstanding balance is the default request amount, but staff can
+  edit it.
+- Daraja sandbox only for development. No live request or production
+  credentials have been used.
+- The user chose to reuse `customer_meter_payments` and make `paid_at` nullable
+  while payment status is pending. A confirmed payment will receive its paid
+  timestamp; no separate request table is being added.
+
+Stage 1 implementation:
+
+- Updated `olulua-erd` and the Drizzle payment schema to allow `paid_at` to be
+  null for an unconfirmed STK request.
+- Generated migration `drizzle/0036_closed_mimic.sql`. Reviewed SQL:
+  `ALTER TABLE "customer_meter_payments" ALTER COLUMN "paid_at" DROP NOT NULL;`
+  It changes only nullability. Existing timestamps and rows remain unchanged;
+  no new constraint, index, or table is included.
+- Applied the reviewed migration with `npm run db:migrate` after explicit
+  approval. The configured database hostname was loopback `localhost`; no
+  production database was accessed.
+- Live schema inspection confirmed `paid_at` is nullable `timestamp with time
+  zone`. Existing amount, method, and status checks; payment foreign keys; and
+  unique indexes remain present.
+- Added a loopback integration test proving a `PENDING` M-Pesa row with null
+  `paid_at` is accepted, while amount `0.00` is rejected by
+  `customer_meter_payments_amount_check`. The test's fixture cleanup ran, and
+  a follow-up read-only query found zero `PENDING-*` test rows.
+- Updated directly dependent payment-history types and displays to handle a
+  null paid timestamp as “Not paid yet”; pending rows sort by their payment
+  creation timestamp when no paid timestamp exists.
+- Added a cryptographically secure `crypto.getRandomValues()` UUID v4 fallback
+  for browser environments without `crypto.randomUUID()`. No insecure random
+  fallback is used.
+- The temporary disposable invoice fixture was cleaned from the loopback
+  database. Its temporary helper was removed. No UI payment was submitted and
+  no production database was accessed.
+
+Files changed for this work:
+
+- `olulua-erd`
+- `src/lib/db/schema/customer-meter-payments.ts`
+- `drizzle/0036_closed_mimic.sql`
+- `drizzle/meta/0036_snapshot.json`
+- `drizzle/meta/_journal.json`
+- `src/lib/payments/management.ts`
+- `src/lib/payments/history-query.ts`
+- `src/lib/payments/management.integration.test.ts`
+- `src/lib/payments/idempotency-key.ts`
+- `src/lib/payments/idempotency-key.test.ts`
+- `src/components/meter-billings/invoice-cash-payment-control.tsx`
+- `src/app/dashboard/billings/page.tsx`
+- `src/app/dashboard/my-customer-account/page.tsx`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run db:generate`: passed; generated the single-column nullability
+  migration above.
+- `npm run db:migrate`: passed against the approved loopback database.
+- Read-only live-schema inspection: passed; `paid_at` is nullable, existing
+  payment constraints/foreign keys/indexes remain, and the pending-test-row
+  count is zero.
+- `npm run test:payments:db`: passed, 2 tests, including the pending/null and
+  rejected-zero-amount examples.
+- `npx tsc --noEmit`: passed.
+- `npm run test:payments`: passed, 5 tests.
+- `npx tsx --test src/lib/payments/idempotency-key.test.ts`: passed, 3 tests.
+- Targeted ESLint on changed payment TypeScript files: passed.
+- `git diff --check`: passed; Git reported line-ending normalization warnings
+  for unrelated modified files.
+- No live M-Pesa request was sent.
+
+Open items:
+
+- The staff-confirmed M-Pesa “Record payment” action is implemented and sends
+  `paymentMethod: "mpesa"` to the existing manual-payment API. No method
+  selector is needed because M-Pesa is the only supported method for this
+  control.
+- The separate STK Push “Request Mpesa Payment” action remains disabled.
+  Its Route Handler, callback processing, idempotent status transitions, and
+  UI remain unimplemented. Continue in stage order.
+- Recommended next task: define and document the STK Push request/callback API
+  contract before beginning the next approved implementation stage.
+- The earlier 403 source was not identified. The integrated browser had both
+  `crypto.randomUUID` and `crypto.getRandomValues`; no payment request was
+  submitted, and the reported failure was not reproduced there.
+- Daraja credentials were reported to be in ignored `.env`; move them to
+  `.env.local` per project convention. Do not read, print, or commit them.
+
+## Staff-confirmed M-Pesa invoice payment control (complete)
+
+**Current approved stage:** Stage 4 - Frontend, limited to the invoice-payment
+correction requested by the user.
+
+- Renamed the cash-specific invoice control to `InvoicePaymentControl`.
+- Changed its trigger, dialog, labels, status, and response copy from cash to
+  payment/M-Pesa terminology. The dialog says this records a
+  staff-confirmed M-Pesa payment.
+- Changed the existing manual-payment request to submit `paymentMethod:
+  "mpesa"`. The existing payment API contract already defines this as a
+  manually recorded M-Pesa payment.
+- The separate STK Push action remains disabled. No payment was submitted and
+  no M-Pesa request was sent.
+
+Files changed:
+
+- `src/components/meter-billings/invoice-payment-control.tsx` (renamed from
+  `invoice-cash-payment-control.tsx`)
+- `src/app/dashboard/invoices/page.tsx`
+- `src/lib/payments/management.integration.test.ts`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:payments:db`: passed, 2 tests. The loopback test uses `mpesa`
+  and verifies the persisted method; it also covers pending/null `paid_at`
+  acceptance and zero-amount rejection.
+- `npm run test:payments`: passed, 5 tests.
+- `npx tsc --noEmit`: passed.
+- `npx eslint src/components/meter-billings/invoice-payment-control.tsx
+  src/app/dashboard/invoices/page.tsx
+  src/lib/payments/management.integration.test.ts`: passed.
+- `npm run build`: passed.
+- `git diff --check`: passed; Git reported line-ending normalization warnings
+  for unrelated modified files.
+- Browser URL: `http://localhost:3000/dashboard/invoices`.
+- Viewport screenshots were captured and attached for 360x800, 390x844,
+  768x1024, 1024x768, and 1440x900. The 360-1024 views show the test invoice
+  card; 1440 shows its table row. The open dialog and local validation-error
+  state were also captured at 390x844.
+- Tested the record button, dialog open/close, positive-amount validation,
+  zero payment requests during local validation, and the still-disabled STK
+  action. No horizontal overflow or card/row clipping was observed. The
+  dialog fits the 390x844 viewport.
+- Success/loading was not exercised because submitting would create a
+  financial record; no response was simulated.
+
+Recommended next task: review and approve the STK Push API contract before
+beginning Route Handler work.
+
+## M-Pesa reference field in manual invoice payment form (Stage 4)
+
+Added the existing external payment reference to the staff-recorded M-Pesa
+invoice payment form. The reference stays optional, matching the nullable ERD
+column and API contract, and is sent as `externalReference`. No schema,
+migration, or payment behavior changed.
+
+Files changed:
+
+- `src/components/meter-billings/invoice-payment-control.tsx`
+- `docs/api/payments.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:payments`: passed, 5 tests.
+- `npx eslint src/components/meter-billings/invoice-payment-control.tsx`: passed.
+- `npx tsc --noEmit`: passed.
+- `npm run build`: passed.
+- At `http://localhost:3000/dashboard/invoices`, captured screenshots at
+  360x800, 390x844, 768x1024, and 1440x900. The payment dialog and reference
+  field were inspected at mobile and tablet widths; the desktop invoice
+  register was captured at 1440px. A separate 390px screenshot shows the
+  reference input and intercepted-error state.
+- The document width matched the viewport at 360, 390, 768, and 1440px.
+- Entered `MPESA-TEST-123` and intercepted the POST before it reached the API.
+  The captured JSON contained `"externalReference":"MPESA-TEST-123"`; the
+  simulated 409 was shown in the form. No payment was recorded or sent to
+  M-Pesa.
+- No migration or database operation was needed; production was not accessed.
+
+Open ambiguities/blockers: none for the reference field. The field remains
+optional per the existing data model. Payment success was not simulated.
+
+Recommended next task: review and approve the STK Push API contract before
+beginning Route Handler work.
+
+## Daraja STK Push request/callback API contract (approved)
+
+Reviewed `.env.example` without reading `.env` or `.env.local`. The example has
+blank placeholders for the Daraja consumer key, consumer secret, passkey, and
+short code. Its callback URL uses `/payments/callback/`; no application route
+currently handles that path. The draft contract uses that callback path and
+the Safaricom sandbox OAuth, STK Push, and STK Query endpoints. Keep actual
+credentials in ignored `.env.local`; do not share or commit them.
+
+The user confirmed:
+
+- The configured shortcode is a PayBill; use `CustomerPayBillOnline`.
+- STK amounts must be whole KES; reject fractions instead of rounding.
+- Verify callback results with Daraja STK Query before changing payment status.
+- Use sandbox endpoints, not production endpoints.
+
+The user approved `docs/api/mpesa-stk-push.md`, covering the invoice-targeted
+request, idempotency, pending payment state, callback verification, and
+allocation after confirmation. No Route Handler, business logic, frontend
+request, or Daraja request has been implemented or sent.
+
+Files changed:
+
+- `docs/api/mpesa-stk-push.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- Read `.env.example` only; no secrets were read or logged.
+- Searched the app and docs for existing Daraja credentials usage and callback
+  handling; no STK Push or `/payments/callback/` handler exists.
+- No tests or database operations were run because this task only drafted the
+  API contract.
+
+The user confirmed that a different idempotency key cannot create another STK
+prompt while an earlier attempt is pending. Applying the new schema migration
+is the remaining prerequisite before Route Handler implementation.
+
+Recommended next task: obtain explicit approval to apply the reviewed migration
+to the loopback development database; verify the new foreign key before
+implementing the STK Route Handlers.
+
+## STK invoice target migration (applied and verified)
+
+The approved STK contract requires retaining the requested invoice before the
+provider callback, while actual payment allocations remain forbidden until
+provider confirmation. Added nullable `requested_billing_id` to
+`customer_meter_payments`. A composite restrictive foreign key binds that
+target invoice to the same `customer_meter_account_id`; historical and manual
+payments may keep the column null. The target is retained as request history,
+while `customer_meter_payment_allocations` remains the settlement record.
+
+The user explicitly approved applying the reviewed migration to the loopback
+development database. `drizzle/0037_rich_leo.sql` contains only:
+
+1. `ADD COLUMN requested_billing_id uuid` (nullable; existing rows unchanged).
+2. A composite foreign key from
+   `(requested_billing_id, customer_meter_account_id)` to
+   `customer_meter_billings (id, customer_meter_account_id)` with
+   `ON DELETE RESTRICT`. This prevents a pending payment from targeting an
+   invoice on another account and prevents deleting a referenced invoice.
+
+Files changed:
+
+- `olulua-erd`
+- `src/lib/db/schema/customer-meter-payments.ts`
+- `drizzle/0037_rich_leo.sql`
+- `drizzle/meta/0037_snapshot.json`
+- `drizzle/meta/_journal.json`
+- `docs/api/mpesa-stk-push.md`
+- `PROJECT_PROGRESS.md`
+- `src/lib/payments/management.integration.test.ts`
+
+Verification:
+
+- Confirmed `DATABASE_URL` resolves to `localhost` without printing the
+  connection string.
+- `npm run db:migrate`: passed; migration `0037_rich_leo.sql` applied after
+  the previously applied `0036_closed_mimic.sql`.
+- Live PostgreSQL catalog query: confirmed nullable UUID column
+  `requested_billing_id` and the composite `ON DELETE RESTRICT` foreign key.
+- `npx tsx --test src/lib/payments/management.integration.test.ts`: passed,
+  3 tests, including acceptance of a same-account invoice and rejection of a
+  cross-account invoice by the named foreign key.
+- `npm run db:generate`: passed; generated migration `0037_rich_leo.sql`.
+- Reviewed the full generated SQL; it contains the nullable column and
+  restrictive composite foreign key only.
+- `npm run test:payments`: passed, 5 tests.
+- `npx tsc --noEmit`: passed.
+- `npx eslint src/lib/db/schema/customer-meter-payments.ts`: passed.
+- `git diff --check`: passed; Git reported line-ending conversion warnings for
+  the migration journal and existing working files, with no whitespace errors.
+- No production database was accessed and no Daraja request was sent.
+
+The database prerequisite is complete. Current STK implementation status is
+recorded in the following section.
+
+## STK initiation verification (complete)
+
+Verified the implemented invoice STK initiation logic using its existing
+unit and loopback-database integration tests. These tests use an injected fake
+Daraja provider; no provider request was sent.
+
+Verification:
+
+- `npm run test:payments`: passed, 11 tests. Covers input normalization and
+  rejection, Daraja sandbox request construction, timestamps, callback URL
+  configuration validation, and payment amount/settlement helpers.
+- `npm run test:payments:db`: passed, 5 tests. The integration suite asserts
+  that `DATABASE_URL` is loopback-only before creating fixtures. STK cases
+  verify the pending payment record, no allocations before confirmation,
+  idempotent replay without a second provider call, conflicting key reuse,
+  pending-attempt blocking, missing configuration, definitive rejection, and
+  ambiguous provider results remaining pending.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on the STK route, payment implementation, and related tests:
+  passed.
+- The attached `.env` contents were not inspected or printed. No Daraja request
+  was sent and production was not accessed.
+
+At the time of this verification, direct Route Handler HTTP behavior and the
+callback settlement remained unverified. The callback and settlement work is
+recorded in the following section.
+
+Recommended next task is recorded in the latest STK callback section below.
+
+## STK callback handler and settlement (implemented; sandbox verification pending)
+
+Implemented the public callback route, provider query verification, and
+transactional settlement for the approved M-Pesa STK flow.
+
+Confirmed decisions:
+
+- The user changed the callback URL to the canonical `/payments/callback` path
+  without a trailing slash. The production build redirects a trailing-slash
+  POST with HTTP 308, so the environment's `CALLBACK_URL` must use the
+  no-trailing-slash path. The `.env` file was not inspected or modified.
+- If an invoice is cancelled while its STK prompt is pending and payment is
+  later confirmed, complete the payment, credit the full amount to the original
+  meter assignment, and leave the invoice cancelled.
+
+Implementation:
+
+- Added bounded callback parsing; malformed IDs, result codes, and receipt
+  metadata are rejected.
+- Added sandbox STK Query with a fresh OAuth token. Local settlement requires a
+  successful query response, matching checkout and merchant request IDs, and a
+  valid final result code. Network, provider, or identity mismatches leave the
+  payment pending and return a retryable response.
+- Confirmed success atomically completes the pending payment, stores the M-Pesa
+  receipt, allocates only against the original invoice's current outstanding
+  amount, creates meter-assignment credit for any excess, recalculates invoice
+  status when not cancelled, and writes an audit event.
+- Confirmed failures transition to `FAILED` without allocation. Duplicate
+  callbacks are acknowledged without repeating settlement.
+- Added the public `POST /payments/callback` Route Handler. It does not require
+  staff authentication or browser CSRF headers and returns retryable HTTP 503
+  responses when verification cannot complete.
+
+Files changed:
+
+- `src/app/payments/callback/route.ts`
+- `src/lib/payments/daraja.ts`
+- `src/lib/payments/daraja.test.ts`
+- `src/lib/payments/stk-push.ts`
+- `src/lib/payments/stk-push-callback.ts`
+- `src/lib/payments/stk-push-callback.test.ts`
+- `src/lib/payments/management.integration.test.ts`
+- `package.json`
+- `docs/api/mpesa-stk-push.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:payments`: passed, 14 tests covering callback parsing, sandbox
+  STK Query request construction, provider final/ambiguous results, and existing
+  payment behavior.
+- `npm run test:payments:db`: passed, 8 tests against the loopback development
+  database. Callback coverage includes verified success, single allocation,
+  excess credit, cancellation-to-credit, mismatch rejection, confirmed failure,
+  missing-receipt retry, ambiguous-query retry, and duplicate handling.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on callback, STK, Daraja, and payment integration test files:
+  passed.
+- `npm run build`: passed; Next.js discovered `/payments/callback`.
+- Production-build HTTP smoke check: `POST /payments/callback` with a malformed
+  JSON shape returned 400 without redirect. `POST /payments/callback/` returned
+  308 to the canonical path. This confirmed why the callback URL must omit the
+  trailing slash.
+- The `.env` file was not inspected or printed. Test and build tooling loaded
+  environment variables automatically; the integration test confirmed its
+  database host was loopback-only. Tests used a fake Daraja provider, and no
+  Daraja request or production database operation was made.
+
+## Invoice STK request UI (implemented; provider verification pending)
+
+Added a distinct staff-facing STK prompt control to payable invoice rows/cards.
+It defaults the amount to the outstanding balance and the phone to the saved
+customer number, permits staff edits, validates whole-KES requests, and uses an
+idempotency key that remains stable while retrying unchanged details after an
+ambiguous response. A prompt is clearly described as pending, not as a payment
+or receipt. The existing staff-confirmed payment control remains unchanged.
+Customer phone data is selected only when the invoice page user has the
+`payments.record` permission; the invoice PDF export query does not request it.
+
+Files changed:
+
+- `src/components/meter-billings/invoice-stk-push-control.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/lib/meter-billings/query.ts`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on the invoice page, STK control, and invoice query: passed.
+- `npm run test:payments`: passed, 14 tests.
+- `npm run build`: passed; Next.js discovered `/api/invoices/[invoiceId]/stk-push`
+  and `/payments/callback`.
+- Browser URL: `http://localhost:3000/dashboard/invoices`. Captured screenshots
+  at 360x900, 390x844, 768x1024, and 1440x1000. No horizontal overflow was
+  observed at any viewport; mobile cards and desktop table actions were visible.
+- Exercised the open request dialog and defaults, rejected a fractional amount,
+  and confirmed the invoice empty-search state (`?q=NO_MATCH_73912`) retains
+  table headers and shows “No matching invoices”.
+- One request was fulfilled by a browser-mocked HTTP 202 response. The UI showed
+  that the M-Pesa prompt was pending and the invoice remained unpaid.
+- A later attempt intended to exercise a mocked 503 response stayed in the
+  submitting state; the browser was navigated away without retrying. It was not
+  confirmed whether this request was intercepted or reached the local handler.
+  Treat its outcome as ambiguous; do not retry that invoice/request until its
+  status is checked. No real Daraja success or Vercel callback was verified.
+- The screenshots showed a pre-existing development hydration warning from
+  floating-point SVG text coordinates in the invoice summary chart; no visual
+  overflow or clipping from this change was observed.
+- No push to GitHub or Vercel deployment was performed.
+
+The deployed Daraja `CALLBACK_URL` must be the public HTTPS Vercel URL ending in
+`/payments/callback`, without `/api` or a trailing slash. The supplied localhost
+URL is not a public Daraja callback address. Do not send a sandbox prompt until
+the ambiguous local request is resolved and the user explicitly approves the
+test.
+
+Recommended next task: add a provider status-check control for pending STK
+requests before any further sandbox prompt test.
+
+## STK status check and safe retry controls (implemented; provider verification pending)
+
+Completed:
+
+- Added `POST /api/invoices/{invoiceId}/stk-push/{paymentId}/check` with active
+  staff authorization, `payments.record` permission, matching invoice/payment
+  validation, and CSRF/origin protection.
+- A Daraja-confirmed failure marks the pending payment `FAILED` and audits the
+  transition. A confirmed completion remains pending until the verified
+  callback receipt arrives. Ambiguous results and attempts without Daraja
+  references remain pending and cannot be retried.
+- Added an invoice status-check icon for queryable pending attempts and a retry
+  icon only for attempts confirmed failed by Daraja. No revoke action is
+  provided because stopping locally cannot guarantee Daraja will not complete
+  the request.
+- Documented that the configured provider endpoints use Daraja sandbox; a
+  normal live customer phone is not expected to receive a sandbox prompt.
+
+Files changed for this task:
+
+- `src/lib/payments/stk-push.ts`
+- `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/check/route.ts`
+- `src/lib/meter-billings/query.ts`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/components/meter-billings/invoice-stk-push-control.tsx`
+- `src/lib/payments/management.integration.test.ts`
+- `docs/api/mpesa-stk-push.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:payments`: passed, 14 unit tests.
+- `npm run test:payments:db`: passed, 11 loopback database integration tests,
+  including provider-confirmed failure, completion awaiting callback, and
+  ambiguous/unqueryable attempts.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint on the status route, invoice page/control/query, STK service,
+  and payment integration tests: passed.
+- `git diff --check`: passed. Git emitted only existing line-ending warnings
+  for unrelated modified files.
+- Browser URL: `http://localhost:3000/dashboard/invoices`. Captured screenshots
+  at 360x900, 390x844, 768x1024, and 1440x1000. No horizontal overflow was
+  observed at any viewport; mobile invoice cards and the desktop table fit.
+- Mocked browser responses exercised pending,
+  provider-completed-awaiting-callback, provider-confirmed-failure, and 503
+  provider-unavailable messages. The loading state showed the status-check
+  control disabled while the mocked request was pending. No browser request
+  reached Daraja and no STK prompt was sent.
+- The displayed local invoice register still had unresolved pending attempts.
+  Their provider status was not queried against Daraja, and the retry icon was
+  not visually shown because no actual failure had been confirmed.
+- `npm run build` was not rerun: the local Next.js development server was
+  actively listening on port 3000, so a build could conflict with its `.next`
+  output. No push to GitHub or Vercel deployment was performed.
+
+Recommended next task: use the status-check control on the local pending
+attempts, then arrange one explicitly approved sandbox test using an authorized
+sandbox phone and a reachable Vercel callback URL. Do not retry an unresolved
+attempt or switch to production Daraja.
+
+## Accounts workspace separation and responsive UX (visual verification complete)
+
+**Approved stage:** Stage 4 - Frontend. The user approved separating Operators
+and Customers, responsive list/create layouts, and the customer optional-email
+schema/API expansion. The database migration is generated and reviewed but has
+not been applied.
+
+Implemented:
+
+- Removed the Invitations navigation entry and added separate Operators and
+  Customers routes under Accounts. The legacy users, invitations, and invite
+  routes redirect to the relevant new workspace.
+- Added searchable/status-filtered responsive directories: desktop tables at
+  1024px and wider, mobile cards below 1024px, and a scroll-reactive mobile FAB
+  opening a bottom-sheet create/invite panel.
+- Added operator invitation actions and status dates, plus customer portal
+  status/actions and the optional-email create form. Customer email verification
+  and invitations are unavailable until an email is present.
+- Made customer email nullable in the Drizzle schema and created migration
+  `0039_nosy_nextwave.sql`, containing only `ALTER TABLE "customers" ALTER
+  COLUMN "email" DROP NOT NULL;`. The SQL was reviewed; it was not applied.
+- Updated customer email validation/update behavior, invitation guards and
+  responses, nullable-email notification handling, API contracts, and the
+  expired-invitation archive action. Archive revokes the invitation while
+  retaining the user and history; it does not delete records.
+
+Files changed for this task:
+
+- `src/app/dashboard/accounts/operators/page.tsx`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/dashboard/accounts/customers/[customerId]/page.tsx`
+- `src/app/dashboard/accounts/customers/new/page.tsx`
+- `src/app/dashboard/accounts/users/page.tsx`
+- `src/app/dashboard/accounts/invitations/page.tsx`
+- `src/app/dashboard/accounts/invite/page.tsx`
+- `src/app/api/auth/invitations/route.ts`
+- `src/app/api/auth/invitations/[invitationId]/revoke/route.ts`
+- `src/app/api/customers/[customerId]/email-verification/route.ts`
+- `src/components/accounts/responsive-create-panel.tsx`
+- `src/components/ui/mobile-scroll-fab.tsx`
+- `src/components/auth/customer-invitation-flow.tsx`
+- `src/components/auth/invite-user-form.tsx`
+- `src/components/auth/manage-invitations.tsx`
+- `src/components/customers/customer-form.tsx`
+- `src/components/customers/customer-edit-control.tsx`
+- `src/components/customers/customer-workspace-actions.tsx`
+- `src/components/customers/customer-invitation-control.tsx`
+- `src/components/customers/customer-row-invite-action.tsx`
+- `src/components/dashboard/dashboard-shell.tsx`
+- `src/lib/auth/dashboard-navigation.ts`
+- `src/lib/auth/accept-invitation.ts`
+- `src/lib/auth/issue-invitation.ts`
+- `src/lib/auth/response.ts`
+- `src/lib/customers/input.ts`
+- `src/lib/customers/input.test.ts`
+- `src/lib/customers/management.ts`
+- `src/lib/customers/management.integration.test.ts`
+- `src/lib/meter-readings/correction.ts`
+- `src/lib/meter-readings/management.integration.test.ts`
+- `src/lib/db/schema/customers.ts`
+- `src/lib/db/schema/index.ts`
+- `drizzle/0039_nosy_nextwave.sql`
+- `drizzle/meta/_journal.json`
+- `docs/api/customers.md`
+- `docs/api/invitations.md`
+- `PROJECT_PROGRESS.md`
+
+Verification:
+
+- `npm run test:customers`: passed, 8 tests.
+- `git diff --check`: passed; Git reported only existing line-ending warnings.
+- `npx tsc --noEmit`: blocked by five type errors in unrelated M-Pesa receipt
+  verification files: one impossible result-kind comparison in
+  `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/check/route.ts`, three
+  missing error-code union members in
+  `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/receipt-check/route.ts`,
+  and one outcome-type mismatch in `src/lib/payments/receipt-verification.ts`.
+  The account-related type errors found during the first check were corrected.
+- Targeted ESLint on account pages, forms, navigation, customer management,
+  invitation endpoints, and nullable-email code: passed with no warnings.
+- Authenticated browser screenshots were captured for both
+  `http://localhost:3000/dashboard/accounts/operators` and
+  `http://localhost:3000/dashboard/accounts/customers` at 360x800, 390x844,
+  768x1024, and 1440x1000. Desktop table views were also captured after
+  scrolling.
+- Visual checks passed for mobile card layouts, desktop tables and create
+  panels, no horizontal overflow, open mobile bottom sheets, FAB hide-on-scroll
+  down/reappear-on-scroll up, search and status filters, and customer
+  email/invitation checkbox disabled for empty or invalid email and enabled for
+  valid email. The desktop customer no-match state retained table headers and
+  showed the empty message outside the table.
+- A browser request interception intended to verify invitation loading,
+  success, and error responses stayed in the submitting state. After
+  navigating back, the directory still showed the customer as Active (No
+  Invite); no persisted invitation was visible. The mocked response outcome
+  was not confirmed, so create/invitation success and error response states
+  remain unverified. No real customer or invitation was intentionally created
+  or sent.
+- `npm run build` was not run while the development server was active, to avoid
+  a conflict with its Next.js build output.
+- Do not apply migration `0039` until separately approved.
+
+**Status:** The responsive UI and required viewport screenshot checks are
+complete. Automated create/invitation success and error response states remain
+unverified because the browser mock did not complete. Email-less customer
+creation also remains blocked on applying migration `0039` to an approved
+development database.
+
+Recommended next task: verify customer create and invitation loading/success/
+error states using a reliable mock that cannot reach the real API. Keep
+migration `0039` unapplied until separately approved.
+
+## Material 3 responsive UI and invoice register (continuation)
+
+Implementation:
+
+- Applied the Material 3 tonal surface, responsive navigation, card/table,
+  search/filter, and contextual-action patterns across the approved Dashboard,
+  Meters, Meter readings, Invoices, Payments, Accounts, and Settings screens.
+- Updated the invoice register to follow the supplied reference: a tonal
+  invoice summary band, unified search/filter/register area, Paid and Due
+  columns, status pills, and compact reference/STK actions. Existing payment
+  endpoints and payment actions remain unchanged.
+- Added a desktop navigation collapse/expand control while retaining the
+  separate mobile navigation behavior. Small-screen filter chips scroll
+  horizontally rather than compressing into a crowded row.
+- Corrected a Meters table-header layout that caused horizontal document
+  overflow at 1024px.
+- The latest invoice column sizing was checked at 1600x900 with the desktop
+  navigation expanded. The table measures about 1137.5px in a 1137px wrapper
+  (1140px scroll width from rounding); the Actions column is visible and there
+  is no document-level horizontal overflow. Both expanded and collapsed
+  navigation states were inspected.
+
+Files changed for this continuation include:
+
+- `src/app/dashboard/page.tsx`
+- `src/app/dashboard/meters/page.tsx`
+- `src/app/dashboard/meter-readings/page.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/app/dashboard/billings/page.tsx`
+- `src/app/dashboard/settings/page.tsx`
+- `src/app/dashboard/accounts/operators/page.tsx`
+- `src/app/dashboard/accounts/customers/page.tsx`
+- `src/app/globals.css`
+- `src/components/dashboard/dashboard-shell.tsx`
+- `src/components/meter-billings/invoice-register-charts.tsx`
+- `src/components/meter-billings/invoice-payment-control.tsx`
+- `src/components/meter-billings/invoice-stk-push-control.tsx`
+- Shared table, filter, icon, responsive form, and loading components.
+
+Verification:
+
+- `npm run test:meter-billings`: passed, 10 tests.
+- Targeted `npx eslint` on the affected dashboard pages and shared navigation,
+  invoice, meter-filter, table-filter, and responsive UI components: passed.
+- `git diff --check`: passed; Git reported line-ending conversion warnings.
+- `npx tsc --noEmit`: blocked by five existing M-Pesa receipt-check typing
+  errors in `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/check/route.ts`,
+  `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/receipt-check/route.ts`,
+  and `src/lib/payments/receipt-verification.ts`. No unrelated payment files
+  were changed to address them.
+- Authenticated responsive browser sweep across Dashboard, Meters, Meter
+  readings, Invoices, Payments, Accounts, and Settings at 360, 390, 768, 1024,
+  and 1440px found no document-level horizontal overflow after the Meters
+  header fix. Operators and Customers were additionally checked at 360 and
+  1024px for horizontal chip scrolling on small screens and wrapping on
+  desktop.
+- Invoice screenshots were captured at
+  `http://localhost:3000/dashboard/invoices` at 360x800, 390x844, 768x1024,
+  1440x900 (collapsed navigation), and 1600x900 (expanded and collapsed
+  navigation). At 1600px, the Actions column remains visible. Meters was
+  captured at 1024px. Operators and Customers were captured at 360x800,
+  390x844, 768x1024, and 1440x1000.
+- `npm run build` was not run while the development server was active.
+- Migration `0039` remains unapplied; no payment or invitation was submitted
+  during visual verification.
+
+**Status:** The requested visual refactor and responsive checks are complete.
+TypeScript validation remains blocked by the five unrelated M-Pesa typing
+errors above.
+
+Recommended next task: resolve the existing M-Pesa receipt-check TypeScript
+errors in a separately scoped task; do not apply migration `0039` without
+separate approval.
+
+## Meter readings redesign and verified STK outcomes (continuation)
+
+**Current approved stage: Stage 4 - Frontend invoice/billing workflows.**
+Implementation is in progress but not complete: the readings layout and STK
+feedback changes are in place, while invoice-page and STK-state browser
+verification are blocked because the loopback development database does not
+have the table created by migration `0038_eminent_the_hand.sql`.
+
+Completed:
+
+- Restyled the meter-readings register toward the supplied reference: compact
+  header, recent-readings band, searchable filter, responsive cards, desktop
+  table, and Add action.
+- Added clear STK pending feedback, animated waiting indicator, safe messages
+  for confirmed cancellation (`1032`) and insufficient funds (`1`), generic
+  failure feedback, and retry only after confirmed failure.
+- Added server-rendered invoice refresh while a listed attempt is pending.
+  Refresh reads application state only; it does not query Daraja or create a
+  prompt. Confirmed callback outcomes are reflected in refreshed invoice data.
+- Stored sanitized failure descriptions in existing status-check records and
+  documented the status response/UI behavior. No schema or migration was
+  created for these changes.
+- Updated callback integration assertions to include the returned remaining
+  invoice balance.
+
+Files changed for this continuation:
+
+- `src/app/dashboard/meter-readings/page.tsx`
+- `src/app/dashboard/invoices/page.tsx`
+- `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/check/route.ts`
+- `src/app/globals.css`
+- `src/components/meters/meter-reading-submit-form.tsx`
+- `src/components/meters/meter-readings-filter.tsx`
+- `src/components/meter-billings/invoice-stk-push-control.tsx`
+- `src/components/meter-billings/pending-stk-push-refresh.tsx`
+- `src/lib/payments/stk-push-failure.ts`
+- `src/lib/payments/daraja.ts`
+- `src/lib/payments/daraja.test.ts`
+- `src/lib/payments/stk-push.ts`
+- `src/lib/payments/management.integration.test.ts`
+- `src/lib/meter-billings/query.ts`
+- `docs/api/mpesa-stk-push.md`
+
+Verification:
+
+- `npm run test:payments`: passed, 14 tests.
+- `npm run test:meter-readings`: passed, 5 tests.
+- Targeted `npx eslint` across affected TypeScript/TSX files: passed.
+- `git diff --check`: passed; Git reported existing LF-to-CRLF conversion
+  warnings.
+- `npx tsc --noEmit`: still blocked by five known M-Pesa typing errors:
+  `check/route.ts` has an impossible result-kind comparison,
+  `receipt-check/route.ts` references three missing API error-code union
+  members, and `receipt-verification.ts` has one outcome-type mismatch.
+- `npm run test:payments:db`: 8 passed, 3 failed because the loopback database
+  is missing `customer_meter_payment_status_checks`, created by migration
+  `0038_eminent_the_hand.sql`. No migration was applied. No live Daraja request
+  was made; the tests use an injected fake provider.
+- Captured and inspected
+  `http://localhost:3000/dashboard/meter-readings` at 360x800, 390x844,
+  768x1024, and 1440x900. The responsive card/table layouts rendered without
+  visible clipping. The mobile Add sheet was inspected in its no-eligible-
+  meters state. Scroll-reactive Add FAB classes were verified hidden after
+  downward scrolling and visible after upward scrolling.
+- `http://localhost:3000/dashboard/invoices` could not render: the query fails
+  because `customer_meter_payment_status_checks` is absent. Therefore STK
+  waiting, confirmed success/failure, and retry states were not browser-tested
+  or screenshotted. No real STK prompt was sent.
+- Migration `0038_eminent_the_hand.sql` needs review and explicit approval
+  before application to the loopback development database. Migration `0039`
+  remains unapplied; do not apply it as part of this task.
+
+**Status:** Code and readings-page screenshot checks are complete, but this UI
+task remains incomplete until the local schema blocker is resolved and invoice
+STK states are verified using mocked responses.
+
+Recommended next task: review migration `0038_eminent_the_hand.sql` and obtain
+approval before applying it to the loopback development database; then rerun
+payment integration tests and complete mocked STK-state screenshots. Keep
+migration `0039` unapplied unless separately approved.
+
+## Local test-data reset SQL (rollback dry-run complete; no commit)
+
+- Added `src/lib/db/reset-local-test-data.sql` after confirming the requested
+  preservation scope: keep all seed rows, including the development customer,
+  account, meter, and active assignment, plus the existing superadmin and
+  access references. All settings rows are also retained per the earlier
+  confirmed cleanup decision.
+- The script clears operational, financial, invitation, session, outbox,
+  audit, and non-seed reference data in foreign-key-safe order. It retains the
+  exact service/tariff seed rows and the seeded role/permission data.
+- It refuses to run unless connected to database `ololua` over TCP loopback
+  and aborts if the superadmin or expected seed rows are missing or
+  inconsistent. It ends in `ROLLBACK`; the user must review the summary and
+  explicitly replace that line with `COMMIT` to retain changes.
+- Migration `0038` is applied to the loopback development database;
+  `0039_nosy_nextwave.sql` remains unapplied and is not required by this script.
+- The target name was confirmed with the user after the active `.env`
+  connection showed `ololua` while older cleanup notes said `olulua`.
+- The first dry run stopped before the transaction because the tariff seed
+  timestamp was stored at midnight Africa/Nairobi time (`+03`), not UTC.
+  Updated the matching predicate to the verified stored instant.
+- After the user confirmed the target database, the rollback-only dry run
+  passed against `ololua` at `::1/128`. The script's post-delete summary showed
+  zero remaining non-seed/test rows in every targeted category. Row counts
+  across all 37 application tables matched before and after the rollback; no
+  database changes were committed.
+- The dry run would clear: 15 non-superadmin users, 8 invitations, 216
+  sessions, 1 password-reset token, 2 rate-limit rows, 136 audit logs, 265
+  account-security events, 14 outbox messages, 11 non-seed customers, 13
+  non-seed meters, 11 non-seed accounts, 16 non-seed meter assignments, 26
+  readings, 26 bills, 26 payments, 3 payment-status checks, 11 allocations,
+  and 4 customer-user access rows. Other targeted categories were empty.
+- Preserved counts in the dry run: 1 superadmin assignment, 5 settings, 6
+  roles, 8 permissions, and 21 role-permission grants.
+- No application test suite was run; this was verified using the SQL script's
+  rollback-only dry run and read-only row-count checks.
+- `git diff --check` and the separate trailing-whitespace check passed.
+
+Recommended next task: review the dry-run deletion counts. If they match the
+intended reset, execute the reviewed script manually with `COMMIT` only after
+the user approves that persistent database change.
+
+## Invoice layout recheck (incomplete)
+
+- Reused the authenticated shared invoice page at
+  `http://localhost:3000/dashboard/invoices`.
+- Captured screenshots at 360x800 and 390x844. Both showed the invoice summary,
+  search/status controls, invoice cards, and mobile navigation. The document
+  width matched the viewport at both sizes (360/360 and 390/390), with no page
+  level horizontal overflow. At 390px, the status filter scroller had
+  `overflow-x: auto` and content width 602px within a 241px viewport.
+- The 360px screenshot showed a Next.js development issue badge; browser
+  events reported a hydration mismatch in invoice-chart SVG coordinates.
+  This was not fixed in this task.
+- Tablet (768px) and desktop (1440px) rechecks could not be completed: the
+  shared invoice page redirected to `/sign-in` during resize/reload, and a new
+  page also opened unauthenticated. No login credentials were used.
+- No UI files were changed. Responsive verification remains incomplete until
+  tablet/desktop screenshots and the chart warning are reviewed.
+
+Recommended next task: restore an authenticated invoice browser session, then
+complete the 768px and 1440px checks and assess the hydration warning.

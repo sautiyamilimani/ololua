@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { OptionalNoteDisclosure } from "@/components/ui/optional-note-disclosure";
 
 type MeterStatus = "ACTIVE" | "DEFECTIVE";
 
@@ -86,9 +87,9 @@ export function MeterEditControl({
             <option value="DEFECTIVE">Defective</option>
           </select>
         </div>
-        <div>
+        <OptionalNoteDisclosure>
           <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="meterNotes">
-            Notes
+            Note
           </label>
           <textarea
             className="block min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2.5"
@@ -97,7 +98,7 @@ export function MeterEditControl({
             maxLength={2000}
             name="notes"
           />
-        </div>
+        </OptionalNoteDisclosure>
         <button
           className="min-h-11 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           disabled={submitting}

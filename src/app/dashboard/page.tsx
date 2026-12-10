@@ -10,6 +10,8 @@ import {
   customers,
 } from "@/lib/db/schema";
 import { getActiveSession } from "@/lib/auth/session";
+import { getDashboardShellNavigation } from "@/lib/auth/dashboard-navigation";
+import { MaterialIcon, type MaterialIconName } from "@/components/ui/material-icon";
 import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
@@ -85,19 +87,20 @@ export default async function DashboardPage() {
           <h1 className="sr-only text-2xl font-extrabold lg:not-sr-only" id="dashboard-title">
             Customer portal
           </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
+          <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
             Notices about your water service and account.
           </p>
           {activeCustomerIds.length > 0 ? (
             <Link
-              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-800 px-4 py-2 text-sm font-bold text-white transition hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+              className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--blue)] px-5 py-2 text-sm font-bold text-white transition hover:brightness-95"
               href="/dashboard/my-customer-account"
             >
+              <MaterialIcon name="water_drop" size={18} />
               View my water services
             </Link>
           ) : (
-            <p className="mt-4 text-sm text-slate-600">
-              No customer record is linked to this login yet.
+            <p className="mt-4 rounded-xl bg-[var(--surface-container)] px-4 py-3 text-sm text-[var(--muted)]">
+              No customer record is linked to this login.
             </p>
           )}
         </header>
@@ -112,19 +115,19 @@ export default async function DashboardPage() {
             >
               Account notices
             </h2>
-            <span className="text-xs font-semibold text-[var(--muted)]">
+            <span             className="text-xs font-semibold text-[var(--muted)]">
               {notices.length} recent {notices.length === 1 ? "notice" : "notices"}
             </span>
           </div>
           {notices.length === 0 ? (
-            <p className="mt-4 rounded-xl border border-dashed border-[var(--line)] bg-[var(--tint)]/40 p-4 text-sm text-[var(--muted)]">
-              No account notices yet.
+            <p className="mt-4 rounded-xl bg-[var(--surface-container)] p-4 text-sm text-[var(--muted)]">
+              No account notices.
             </p>
           ) : (
             <ul className="mt-4 space-y-3">
               {notices.map((notice) => (
                 <li
-                  className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
+                  className="rounded-2xl bg-[var(--surface-container)] p-4"
                   key={notice.id}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -150,17 +153,115 @@ export default async function DashboardPage() {
     );
   }
 
+  const navigation = await getDashboardShellNavigation(session);
+  const modules: {
+    label: string;
+    description: string;
+    href: string;
+    icon: MaterialIconName;
+  }[] = [];
+
+  if (navigation.canReadMeters) {
+    modules.push({
+      label: "Meters",
+      description: "Meter inventory and assignment records",
+      href: "/dashboard/meters",
+      icon: "speed",
+    });
+  }
+  if (navigation.canAccessMeterReadings) {
+    modules.push({
+      label: "Meter readings",
+      description: "Accepted readings and issued invoices",
+      href: "/dashboard/meter-readings",
+      icon: "monitoring",
+    });
+  }
+  if (navigation.canRecordPayments || navigation.canManageStaffAccounts) {
+    modules.push({
+      label: "Invoices",
+      description: "Bills, balances, and payment actions",
+      href: "/dashboard/invoices",
+      icon: "receipt_long",
+    });
+  }
+  if (navigation.bottomNavVariant === "admin") {
+    modules.push({
+      label: "Payments",
+      description: "Recorded payment history",
+      href: "/dashboard/billings",
+      icon: "payments",
+    });
+  }
+  if (navigation.canReadCustomers) {
+    modules.push({
+      label: "Customers",
+      description: "Customer records and portal access",
+      href: "/dashboard/accounts/customers",
+      icon: "group",
+    });
+  }
+  if (navigation.canManageStaffAccounts) {
+    modules.push(
+      {
+        label: "Operators",
+        description: "Staff accounts and invitations",
+        href: "/dashboard/accounts/operators",
+        icon: "manage_accounts",
+      },
+      {
+        label: "Settings",
+        description: "Billing and notification templates",
+        href: "/dashboard/settings",
+        icon: "settings",
+      },
+    );
+  }
+
   return (
-    <section aria-labelledby="dashboard-title" className="app-card p-5 sm:p-7">
-      <h1
-        className="sr-only text-2xl font-extrabold lg:not-sr-only"
-        id="dashboard-title"
+    <section aria-labelledby="dashboard-title" className="mx-auto w-full max-w-7xl space-y-5">
+      <header className="px-1">
+        <h1
+          className="text-2xl font-bold tracking-[-0.03em] text-[var(--ink)]"
+          id="dashboard-title"
+        >
+          Dashboard
+        </h1>
+      </header>
+      <div
+        aria-label="Available workspaces"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
       >
-        Dashboard
-      </h1>
-      <p className="mt-2 text-sm leading-6 text-slate-600">
-        Your dashboard is ready for future modules.
-      </p>
+        {modules.map((module) => (
+          <Link
+            className="group app-card flex min-h-28 items-center gap-4 p-5 transition hover:bg-[var(--surface-container-low)] hover:shadow-[0_8px_24px_rgba(16,35,46,.08)]"
+            href={module.href}
+            key={module.href}
+          >
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#c5e7ff] text-[#001e2c]">
+              <MaterialIcon name={module.icon} size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-[var(--ink)]">
+                {module.label}
+              </span>
+              <span className="mt-1 block text-sm leading-5 text-[var(--muted)]">
+                {module.description}
+              </span>
+            </span>
+            <MaterialIcon
+              className="text-[var(--muted)] transition-transform group-hover:translate-x-1"
+              name="arrow_forward"
+              size={18}
+            />
+          </Link>
+        ))}
+        {modules.length === 0 && (
+          <p className="rounded-2xl bg-[var(--surface-container)] p-5 text-sm text-[var(--muted)]">
+            No workspaces are available for this account.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

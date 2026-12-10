@@ -595,7 +595,9 @@ export default async function MyCustomerAccountPage() {
                       : ""}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {formatDateTime(payment.paidAt)}
+                    {payment.paidAt
+                      ? formatDateTime(payment.paidAt)
+                      : "Not paid yet"}
                   </p>
                 </div>
                 <div className="text-right">

@@ -1,0 +1,2 @@
+ALTER TABLE "customer_meter_payments" ADD COLUMN "requested_billing_id" uuid;--> statement-breakpoint
+ALTER TABLE "customer_meter_payments" ADD CONSTRAINT "customer_meter_payments_requested_billing_account_fk" FOREIGN KEY ("requested_billing_id","customer_meter_account_id") REFERENCES "public"."customer_meter_billings"("id","customer_meter_account_id") ON DELETE restrict ON UPDATE no action;
