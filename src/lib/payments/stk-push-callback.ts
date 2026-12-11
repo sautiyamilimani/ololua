@@ -1,4 +1,5 @@
 import { isRecord } from "@/lib/auth/request";
+import { classifyStkPushFailure, type StkPushFailureReason } from "./stk-push-failure";
 
 export type StkPushCallback = {
   checkoutRequestId: string;
@@ -6,6 +7,31 @@ export type StkPushCallback = {
   resultCode: number;
   receiptNumber: string | null;
 };
+
+export type StkPushCallbackSettlementResult =
+  | { kind: "completed" }
+  | {
+      kind: "failed";
+      resultCode: number;
+      failureReason: StkPushFailureReason;
+    }
+  | { kind: "retryable" };
+
+export function getStkPushCallbackSettlementResult(
+  callback: Pick<StkPushCallback, "resultCode" | "receiptNumber">,
+): StkPushCallbackSettlementResult {
+  if (callback.resultCode === 0) {
+    return callback.receiptNumber
+      ? { kind: "completed" }
+      : { kind: "retryable" };
+  }
+
+  return {
+    kind: "failed",
+    resultCode: callback.resultCode,
+    failureReason: classifyStkPushFailure(callback.resultCode),
+  };
+}
 
 function parseResultCode(value: unknown): number | null {
   const resultCode =

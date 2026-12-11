@@ -4,7 +4,10 @@ import { parseStkPushCallback } from "@/lib/payments/stk-push-callback";
 import {
   processStkPushCallback,
 } from "@/lib/payments/stk-push";
-import { readDarajaSandboxConfig } from "@/lib/payments/daraja";
+import {
+  getDarajaCallbackSourceIp,
+  parseDarajaCallbackAllowedIps,
+} from "@/lib/payments/daraja-callback-ip";
 
 function callbackResponse(status: number, description: string): NextResponse {
   return NextResponse.json(
@@ -23,6 +26,19 @@ function logUnexpectedFailure(error: unknown): void {
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
+    const allowedIps = parseDarajaCallbackAllowedIps(
+      process.env.DARAJA_CALLBACK_ALLOWED_IPS,
+    );
+    if (!allowedIps) {
+      console.error("[payments.callback] Callback IP allowlist is missing or invalid.");
+      return callbackResponse(503, "Callback security configuration is unavailable.");
+    }
+
+    const sourceIp = getDarajaCallbackSourceIp(request);
+    if (!sourceIp || !allowedIps.has(sourceIp)) {
+      return callbackResponse(403, "Callback source is not allowed.");
+    }
+
     if (
       request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !==
       "application/json"
@@ -34,18 +50,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     const callback = body.ok ? parseStkPushCallback(body.value) : null;
     if (!callback) return callbackResponse(400, "Invalid callback.");
 
-    const result = await processStkPushCallback(
-      callback,
-      readDarajaSandboxConfig({
-        CONSUMER_KEY: process.env.CONSUMER_KEY,
-        CONSUMER_SECRET: process.env.CONSUMER_SECRET,
-        PASSKEY: process.env.PASSKEY,
-        SHORT_CODE: process.env.SHORT_CODE,
-        CALLBACK_URL: process.env.CALLBACK_URL,
-      }),
-    );
+    const result = await processStkPushCallback(callback);
     if (result.kind === "retryable") {
-      return callbackResponse(503, "Callback verification is temporarily unavailable.");
+      return callbackResponse(503, "The callback is missing required payment details.");
     }
 
     return callbackResponse(200, "Accepted.");

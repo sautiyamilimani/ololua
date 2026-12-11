@@ -1,6 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseStkPushCallback } from "./stk-push-callback";
+import {
+  getStkPushCallbackSettlementResult,
+  parseStkPushCallback,
+} from "./stk-push-callback";
+
+test("STK callback result settles only successful callbacks with receipts", () => {
+  assert.deepEqual(
+    getStkPushCallbackSettlementResult({
+      resultCode: 0,
+      receiptNumber: "QAB123XYZ",
+    }),
+    { kind: "completed" },
+  );
+  assert.deepEqual(
+    getStkPushCallbackSettlementResult({
+      resultCode: 0,
+      receiptNumber: null,
+    }),
+    { kind: "retryable" },
+  );
+  assert.deepEqual(
+    getStkPushCallbackSettlementResult({
+      resultCode: 1032,
+      receiptNumber: null,
+    }),
+    {
+      kind: "failed",
+      resultCode: 1032,
+      failureReason: "USER_CANCELLED",
+    },
+  );
+});
 
 test("STK callback parses identifiers and an optional receipt", () => {
   assert.deepEqual(

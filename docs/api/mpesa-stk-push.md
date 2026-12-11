@@ -1,23 +1,27 @@
 # Daraja STK Push API contract
 
-**Status:** Approved. The STK initiation and public callback Route Handlers,
-STK Query verification, confirmed settlement, and pending-attempt status checks
-are implemented.
+**Status:** Approved for production STK initiation and callback-only settlement.
+Callback source IP allowlisting is required. Staff may manually query a pending
+STK request; successful settlement still waits for the callback receipt.
+Scheduled reconciliation is disabled.
 
 ## Confirmed decisions
 
 - Staff-confirmed M-Pesa payments remain on
   `POST /api/invoices/{invoiceId}/payments`. STK Push is a separate flow.
-- Use Daraja sandbox only:
-  - OAuth: `https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials`
-  - STK Push: `https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest`
-  - STK Query: `https://sandbox.safaricom.co.ke/mpesa/stkpushquery/v1/query`
+- Use the Daraja production endpoints:
+  - OAuth: `https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials`
+  - STK Push: `https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest`
 - The configured shortcode is a PayBill; use `CustomerPayBillOnline`.
 - Amounts must be whole KES. Reject fractional amounts; do not round.
 - Accept only amounts from KES 1 through KES 150,000.
-- Use Daraja STK Query to verify callback results before changing a payment to a
-  terminal status.
-- Retry a pending prompt only after Daraja confirms that the attempt failed.
+- Use the matching, source-IP-allowlisted STK callback's `ResultCode` to update
+  payment status. A successful callback must include an M-Pesa receipt.
+- Staff may query a pending request with STK Query. A query-confirmed success
+  remains pending until the callback supplies its receipt; a query-confirmed
+  failure is terminal and may be retried by staff.
+- Staff may retry only after a callback reports failure. Do not retry a pending
+  or uncertain prompt.
 - Do not offer a local revoke action for pending prompts; a request may still
   complete at Daraja after the application stops waiting for it.
 - Reuse `customer_meter_payments`; a pending payment has `status = PENDING` and
@@ -31,8 +35,11 @@ are implemented.
 ## Configuration
 
 Read `CONSUMER_KEY`, `CONSUMER_SECRET`, `PASSKEY`, `SHORT_CODE`, and
-`CALLBACK_URL` from the server environment. Keep real values in `.env.local`;
-do not place them in `.env.example`, source code, logs, or responses.
+`CALLBACK_URL` from the server environment. Set
+`DARAJA_CALLBACK_ALLOWED_IPS` to the comma-separated Safaricom callback source
+IP addresses. Keep local values in `.env.local` and configure the same
+production values in Vercel's Production environment. Do not place credentials
+in `.env.example`, source code, logs, or responses.
 
 The configured callback URL uses the canonical `/payments/callback` path without
 a trailing slash. Next.js redirects trailing-slash POST requests to this route,
@@ -40,12 +47,14 @@ so `CALLBACK_URL` must use the canonical path directly. The public callback
 handler must not require a staff session or browser CSRF headers.
 `CALLBACK_URL` must be an HTTPS URL reachable by Safaricom. It is separate from
 `APP_ORIGIN`, which remains the application's origin for staff API CSRF checks.
+The callback handler checks the source IP from Vercel's overwritten
+`x-forwarded-for` header against `DARAJA_CALLBACK_ALLOWED_IPS`; requests without
+a valid configured allowlist or matching source IP are rejected.
 
 ## `POST /api/invoices/{invoiceId}/stk-push`
 
 Creates an STK Push request for one invoice. It does not mark the invoice paid;
-payment completion is reported asynchronously by Daraja and verified by STK
-Query.
+payment completion is reported asynchronously by Daraja's callback.
 
 ### Authorization and request protections
 
@@ -87,10 +96,10 @@ Query.
    phone, invoice account, `requested_billing_id`, and idempotency key. Leave
    `paid_at` null. Do not create allocations or credit while payment is
    pending.
-3. Request an OAuth token using the sandbox OAuth endpoint and server-side
+3. Request an OAuth token using the production OAuth endpoint and server-side
    consumer credentials. Build the STK password from the PayBill shortcode,
    passkey, and Africa/Nairobi timestamp. Never expose the token or password.
-4. Send `CustomerPayBillOnline` to the sandbox STK Push endpoint. Use the
+4. Send `CustomerPayBillOnline` to the production STK Push endpoint. Use the
    configured `CALLBACK_URL`, and the normalized phone for both `PartyA` and
    `PhoneNumber`. For generated invoice numbers, remove the fixed `OLO-` prefix
    and hyphens to form the short alphanumeric `AccountReference`; reject an
@@ -111,48 +120,35 @@ allocates only up to the outstanding balance and records the excess as credit
 for that invoice's meter assignment, matching the existing manual-payment
 rules.
 
-### Status check: `POST /api/invoices/{invoiceId}/stk-push/{paymentId}/check`
+### Manual status check: `POST /api/invoices/{invoiceId}/stk-push/{paymentId}/check`
 
 - Requires an active staff session with `payments.record`, a matching invoice
   and payment, and the same origin/CSRF protections as other staff mutations.
-- Checks only an existing pending attempt with stored Daraja request IDs. It
-  does not send another STK prompt.
-- A matching provider-confirmed failure changes the payment to `FAILED` and
-  writes an audit event. Only then may staff retry from the invoice register.
-- A provider result of completed does not settle the payment: it remains
-  pending until the verified callback supplies the receipt.
-- An ambiguous provider result, provider outage, or missing Daraja reference
-  leaves the payment pending. Do not retry in these cases.
-- The response uses `{ success: true, data: { payment, providerStatus } }`.
-  `providerStatus` is `FAILED`, `COMPLETED`, or `null` when no final result was
-  confirmed. A confirmed `FAILED` response also includes a safe
-  `failureMessage`, classified from the numeric Daraja result code; raw provider
-  descriptions are not returned.
-
-The invoice register refreshes its server-rendered status while a listed STK
-attempt is pending. This refresh reads local payment state only; it does not
-query Daraja or create another prompt. Confirmed result code `1032` is shown as
-customer cancellation, code `1` as insufficient funds, and other confirmed
-failures as a generic prompt failure. Retry is offered only after the backend
-has confirmed failure.
+- Queries only a pending attempt with stored Daraja request IDs. It does not
+  send another STK prompt or require a transaction-status initiator.
+- A confirmed failure changes the payment to `FAILED` and makes staff retry
+  available. A confirmed completion is displayed to staff but leaves the local
+  payment `PENDING` until the callback with its receipt is processed.
+- Ambiguous results and provider timeouts leave the payment `PENDING`.
+- The UI shows a loading state during the request and a safe result or error
+  after Daraja responds. There is no scheduled query or automatic retry.
 
 ### Callback: `POST /payments/callback`
 
-- Accept only a bounded JSON callback with a valid STK callback shape and
-  matching `CheckoutRequestID` and `MerchantRequestID` for a stored pending
-  payment.
-- Do not trust `ResultCode` alone. Query Daraja using the stored
-  `CheckoutRequestID`; only a provider-confirmed final result may change the
-  local status.
-- On confirmed success, atomically set `COMPLETED`, set `paid_at`, save
-  `MpesaReceiptNumber` as the unique external reference, allocate to the
-  original invoice, create any meter-assignment credit, update invoice status,
-  and write the audit event. Do not allocate twice on duplicate callbacks.
+- Accept only a bounded JSON callback from an allowlisted source IP, with a
+  valid STK callback shape and matching `CheckoutRequestID` and
+  `MerchantRequestID` for a stored pending payment.
+- A `ResultCode` of `0` with an `MpesaReceiptNumber` atomically sets
+  `COMPLETED`, sets `paid_at`, saves the receipt as the unique external
+  reference, allocates to the original invoice, creates any meter-assignment
+  credit, updates invoice status, and writes the audit event. Do not allocate
+  twice on duplicate callbacks.
+- If a success callback has no receipt number, keep the payment `PENDING` and
+  return a retryable response; do not settle it without a receipt.
 - If the original invoice is cancelled before confirmation, do not allocate to
   it or change its status; credit the full confirmed amount to its meter
   assignment.
-- On confirmed failure, set `FAILED`. For a query timeout or other transient
-  provider error, leave the payment `PENDING` and return a retryable response.
+- A nonzero callback `ResultCode` sets `FAILED` and records an audit event.
 - Ignore or safely acknowledge duplicate callbacks after the payment is
   terminal. Never log the full callback body, credentials, or access token.
 
@@ -178,38 +174,22 @@ has confirmed failure.
 `POST /api/invoices/[invoiceId]/stk-push` validates the staff request, rechecks
 `payments.record` permission in the transaction, persists an audited pending
 payment before contacting Daraja, and applies the idempotency and pending-prompt
-rules above. Sandbox OAuth and STK requests are server-side only. The response
+rules above. Production OAuth and STK requests are server-side only. The response
 contains the payment ID, pending status, amount, normalized phone, and current
-invoice balance; it does not return a receipt.
+invoice balance; it does not return a receipt. OAuth and STK requests use the
+production Daraja API and remain server-side.
 
 `POST /payments/callback` accepts bounded JSON without staff authentication or
-browser CSRF headers. It matches both stored request IDs, queries Daraja using
-the stored checkout ID, and changes local status only for a matching confirmed
-final result. Confirmed success is settled atomically, including allocation,
-meter-assignment credit, invoice status, and audit history. Duplicate callbacks
-do not allocate twice. A confirmed payment for an invoice cancelled while the
-prompt was pending is completed as full meter-assignment credit; the invoice
-remains cancelled.
-
-`POST /api/invoices/{invoiceId}/stk-push/{paymentId}/check` checks the stored
-pending attempt with Daraja. Only a confirmed failure makes it retryable; a
-confirmed completion still waits for the callback receipt, and ambiguous
-results remain pending. Confirmed failures are stored as status-check records
-with a sanitized user-facing description. The invoice register shows a
-status-check icon for queryable pending attempts and a retry icon only after a
-confirmed failure. There is deliberately no revoke icon.
-
-The integration tests use an injected fake provider, and browser status checks
-were mocked; no request was sent to Daraja. The configured integration uses
-Daraja sandbox endpoints, so a normal live customer phone is not expected to
-receive a sandbox prompt. The `CALLBACK_URL` environment value must use the
-canonical `/payments/callback` path without a trailing slash. Do not send a
-sandbox prompt until the user explicitly approves the test.
+browser CSRF headers. It checks the source IP allowlist and both stored request
+IDs, then uses the callback result directly. Success and failure processing is
+transactional and idempotent. A confirmed payment for an invoice cancelled
+while the prompt was pending is completed as full meter-assignment credit; the
+invoice remains cancelled. Staff can manually query a pending attempt, but a
+successful query does not settle it; settlement still requires the callback
+receipt. Scheduled reconciliation is disabled.
 
 ## Out of scope
 
-- Production Daraja URLs or credentials.
-- Automatic retries of an ambiguous STK request.
+- Daraja Transaction Status API / receipt verification, pending separate
+  credentials and approval.
 - Reversals, payment transfers, or a customer-facing payment portal.
-- Production Daraja requests. Sandbox requests must wait until the local
-  implementation and callback are verified.

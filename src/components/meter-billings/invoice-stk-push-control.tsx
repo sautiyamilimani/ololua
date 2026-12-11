@@ -174,6 +174,12 @@ export function InvoiceStkPushControl({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [attemptProgress, setAttemptProgress] =
     useState<StkAttemptProgress | null>(null);
+  const statusCheckPaymentId =
+    attemptProgress?.status === "PENDING" && attemptProgress.paymentId
+      ? attemptProgress.paymentId
+      : stkPaymentCanBeQueried
+        ? stkPaymentId ?? null
+        : null;
 
   function openDialog(): void {
     setFieldError(null);
@@ -285,12 +291,12 @@ export function InvoiceStkPushControl({
   }
 
   async function handleCheckStatus(): Promise<void> {
-    if (!stkPaymentId || !stkPaymentCanBeQueried || checkingStatus) return;
+    if (!statusCheckPaymentId || checkingStatus) return;
 
     setCheckingStatus(true);
     try {
       const response = await fetch(
-        `/api/invoices/${invoiceId}/stk-push/${stkPaymentId}/check`,
+        `/api/invoices/${invoiceId}/stk-push/${statusCheckPaymentId}/check`,
         {
           method: "POST",
           cache: "no-store",
@@ -304,7 +310,7 @@ export function InvoiceStkPushControl({
         const apiError = getApiError(payload);
         notifications.error(
           apiError?.message ??
-            "The payment status could not be verified. Do not retry while its status is uncertain.",
+            "The payment status could not be checked. Do not retry while its status is uncertain.",
           true,
         );
         return;
@@ -322,7 +328,7 @@ export function InvoiceStkPushControl({
       if (result.providerStatus === "FAILED") {
         idempotencyKeyRef.current = null;
         setAttemptProgress({
-          paymentId: stkPaymentId,
+          paymentId: statusCheckPaymentId,
           status: "FAILED",
           amount,
           phoneNumber,
@@ -336,14 +342,8 @@ export function InvoiceStkPushControl({
           true,
         );
       } else if (result.providerStatus === "COMPLETED") {
-        setAttemptProgress({
-          paymentId: stkPaymentId,
-          status: "COMPLETED",
-          amount,
-          phoneNumber,
-        });
         notifications.success(
-          "M-Pesa confirmed the payment. The invoice balance is updating.",
+          "Daraja reports the prompt completed. Waiting for the callback receipt before marking the invoice paid.",
         );
       } else if (result.status === "PENDING") {
         notifications.error(
@@ -398,7 +398,8 @@ export function InvoiceStkPushControl({
 
   return (
     <>
-      {stkPaymentStatus === "PENDING" ? (
+      {displayAttemptProgress?.status === "PENDING" ||
+      (!attemptProgress && stkPaymentStatus === "PENDING") ? (
         <div
           className={`flex items-center gap-2 ${
             dense
@@ -407,26 +408,27 @@ export function InvoiceStkPushControl({
                 ? "min-h-11 justify-between"
                 : "min-h-10 justify-center"
           }`}
+          title="Waiting for an M-Pesa result"
         >
           {!dense && (
             <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
-              {stkPaymentCanBeQueried && <StkWaveIndicator />}
-              {stkPaymentCanBeQueried
-                ? "Waiting for customer PIN"
-                : "STK request pending"}
+              <StkWaveIndicator />
+              Waiting for M-Pesa response
             </span>
           )}
           <button
             aria-label={`Check M-Pesa status for invoice ${invoiceNumber}`}
-            className={`inline-grid shrink-0 place-items-center border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:cursor-not-allowed disabled:opacity-60 ${
-              dense ? "size-9 rounded-full" : "size-10 rounded-lg"
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:cursor-not-allowed disabled:opacity-60 ${
+              dense
+                ? "size-9 rounded-full"
+                : "min-h-10 rounded-lg px-2.5"
             }`}
-            disabled={!stkPaymentId || !stkPaymentCanBeQueried || checkingStatus}
+            disabled={!statusCheckPaymentId || checkingStatus}
             onClick={() => void handleCheckStatus()}
             title={
-              !stkPaymentId || !stkPaymentCanBeQueried
+              !statusCheckPaymentId
                 ? "This attempt has no Daraja reference and cannot be queried yet."
-                : "Check M-Pesa status"
+                : "Query Daraja and refresh this payment status"
             }
             type="button"
           >
@@ -443,8 +445,11 @@ export function InvoiceStkPushControl({
               <path d="M20 7v5h-5M4 17v-5h5" />
               <path d="M5.5 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.5-3" />
             </svg>
+            {!dense && (
+              <span>{checkingStatus ? "Checking…" : "Check status"}</span>
+            )}
           </button>
-          {!dense && (!stkPaymentId || !stkPaymentCanBeQueried) && (
+          {!dense && !statusCheckPaymentId && (
             <span className="text-xs text-amber-900">
               No Daraja reference; do not retry yet.
             </span>
@@ -632,7 +637,7 @@ export function InvoiceStkPushControl({
                     : displayAttemptProgress?.status === "PENDING"
                       ? `Waiting for the customer to enter their PIN on ${displayAttemptProgress.phoneNumber}. Do not send another prompt.`
                       : displayAttemptProgress?.status === "COMPLETED"
-                        ? "M-Pesa verified the payment. The invoice register is refreshing."
+                        ? "M-Pesa's callback confirmed the payment. The invoice register is refreshing."
                         : displayAttemptProgress?.status === "FAILED"
                           ? displayAttemptProgress.failureMessage
                           : "This payment was reversed. Review the invoice balance before requesting another payment."}

@@ -17,6 +17,9 @@ type ActiveAssignment = {
   serialNumber: string;
   assignedAt: string;
   locationDescription: string | null;
+  initialReading?: string;
+  latestReading?: string | null;
+  latestReadingAt?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -51,7 +54,8 @@ export function ServiceAccountMeterControl({
 
   async function assign(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!meterId || submitting) return;
+    const locationDescription = newLocationDescription.trim();
+    if (!meterId || !locationDescription || submitting) return;
 
     setSubmitting(true);
     try {
@@ -67,7 +71,7 @@ export function ServiceAccountMeterControl({
         body: JSON.stringify({
           meterId,
           accountId,
-          locationDescription: newLocationDescription.trim() || null,
+          locationDescription,
         }),
       });
       const payload: unknown = await response.json().catch(() => null);
@@ -194,7 +198,13 @@ export function ServiceAccountMeterControl({
 
   return (
     <section className="mt-6 min-w-0 border-t border-slate-200 pt-5">
-      <h2 className="text-base font-semibold text-slate-950">Meters</h2>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold text-slate-950">Assigned meters</h2>
+        <p className="text-xs font-medium text-slate-500">
+          {activeAssignments.length} current meter
+          {activeAssignments.length === 1 ? "" : "s"}
+        </p>
+      </header>
 
       {activeAssignments.length === 0 ? (
         <p className="mt-3 text-sm text-slate-600">
@@ -207,7 +217,7 @@ export function ServiceAccountMeterControl({
               className="min-w-0 rounded-xl border border-slate-200 bg-white p-4"
               key={`active-assignment-${assignment.id}`}
             >
-              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <Link
                     className="min-w-0 break-all font-mono text-sm font-semibold text-teal-900 underline-offset-4 hover:underline"
@@ -243,9 +253,6 @@ export function ServiceAccountMeterControl({
                       </button>
                     )}
                 </div>
-                <span className="shrink-0 text-xs text-slate-500">
-                  Assigned {assignment.assignedAt}
-                </span>
               </div>
               <div className="mt-2 flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
                 <span className="min-w-0 break-words">
@@ -281,13 +288,29 @@ export function ServiceAccountMeterControl({
                     </button>
                   )}
               </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span>Assigned {assignment.assignedAt}</span>
+                <span>
+                  Last reading:{" "}
+                  <strong className="font-semibold text-slate-800">
+                    {assignment.latestReading
+                      ? `${assignment.latestReading} m³`
+                      : assignment.initialReading
+                        ? `Initial ${assignment.initialReading} m³`
+                        : "No readings yet"}
+                  </strong>
+                  {assignment.latestReadingAt
+                    ? ` · ${assignment.latestReadingAt}`
+                    : ""}
+                </span>
+              </div>
               {canManage && editingLocationId === assignment.id && (
                 <div className="mt-3 border-t border-slate-100 pt-3">
                   <label
                     className="mb-1.5 block text-xs font-medium text-slate-600"
                     htmlFor={`meterLocation-${assignment.id}`}
                   >
-                    Meter location
+                    Meter location <span aria-hidden="true">*</span>
                   </label>
                   <input
                     className="block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -390,6 +413,7 @@ export function ServiceAccountMeterControl({
                     className="block min-h-11 w-full max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
                     id="serviceAccountMeter"
                     onChange={(event) => setMeterId(event.target.value)}
+                    required
                     value={meterId}
                   >
                     <option value="">Select a meter</option>
@@ -414,13 +438,14 @@ export function ServiceAccountMeterControl({
                     onChange={(event) =>
                       setNewLocationDescription(event.target.value)
                     }
+                    required
                     value={newLocationDescription}
                   />
                 </div>
               </div>
               <button
                 className="mt-3 min-h-11 w-full rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
-                disabled={submitting || !meterId}
+                disabled={submitting || !meterId || !newLocationDescription.trim()}
                 type="submit"
               >
                 {submitting ? "Assigning..." : "Assign meter"}

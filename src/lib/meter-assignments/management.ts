@@ -138,7 +138,7 @@ export async function assignMeter(
   sessionToken: string,
   meterId: string,
   accountId: string,
-  locationDescription: string | null = null,
+  locationDescription: string,
 ): Promise<MeterAssignmentResult> {
   const now = new Date();
   try {

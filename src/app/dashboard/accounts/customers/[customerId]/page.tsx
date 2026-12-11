@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   CustomerWorkspaceMenu,
   CustomerWorkspaceTabs,
@@ -18,6 +18,7 @@ import {
   customerMeterAccounts,
   customers,
   meterAssignments,
+  meterReadings,
   meters,
   roles,
   serviceVariants,
@@ -176,6 +177,24 @@ export default async function CustomerDetailsPage({
             initialReading: meterAssignments.initialReading,
             locationDescription: meterAssignments.locationDescription,
             assignedAt: meterAssignments.assignedAt,
+            latestReading: sql<string | null>`(
+              SELECT ${meterReadings.currentReading}
+              FROM ${meterReadings}
+              WHERE ${meterReadings.meterAssignmentId} = ${meterAssignments.id}
+              ORDER BY ${meterReadings.readingAt} DESC,
+                ${meterReadings.createdAt} DESC,
+                ${meterReadings.id} DESC
+              LIMIT 1
+            )`,
+            latestReadingAt: sql<Date | null>`(
+              SELECT ${meterReadings.readingAt}
+              FROM ${meterReadings}
+              WHERE ${meterReadings.meterAssignmentId} = ${meterAssignments.id}
+              ORDER BY ${meterReadings.readingAt} DESC,
+                ${meterReadings.createdAt} DESC,
+                ${meterReadings.id} DESC
+              LIMIT 1
+            )`,
             removedAt: meterAssignments.removedAt,
           })
           .from(meterAssignments)
@@ -252,6 +271,15 @@ export default async function CustomerDetailsPage({
   const activeAccountCount = accounts.filter(
     (account) => account.status === "ACTIVE",
   ).length;
+  const activeAccountIds = new Set(
+    accounts
+      .filter((account) => account.status === "ACTIVE")
+      .map((account) => account.id),
+  );
+  const activeAccountMeterCount = assignments.filter(
+    (assignment) =>
+      !assignment.removedAt && activeAccountIds.has(assignment.accountId),
+  ).length;
   const currentAssignmentCount = assignments.filter(
     (assignment) => !assignment.removedAt,
   ).length;
@@ -271,7 +299,7 @@ export default async function CustomerDetailsPage({
   function renderAccountCards(categoryAccounts: typeof accounts) {
     return (
       <div className="space-y-3">
-        {categoryAccounts.map((account) => {
+        {categoryAccounts.map((account, index) => {
           const accountAssignments = assignmentsByAccount.get(account.id) ?? [];
           const activeAssignments = accountAssignments.filter(
             (assignment) => !assignment.removedAt,
@@ -279,11 +307,18 @@ export default async function CustomerDetailsPage({
           const previousAssignments = accountAssignments.filter(
             (assignment) => assignment.removedAt,
           );
+          const accountStatusClasses =
+            account.status === "ACTIVE"
+              ? "bg-emerald-50 text-emerald-800"
+              : account.status === "SUSPENDED"
+                ? "bg-amber-50 text-amber-800"
+                : "bg-slate-100 text-slate-700";
 
           return (
             <details
               className="group relative w-full max-w-full min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
               key={`service-account-${account.id}`}
+              open={index === 0}
             >
               <summary className="relative flex min-h-16 cursor-pointer list-none items-start justify-between gap-3 p-4 pr-12 [&::-webkit-details-marker]:hidden">
                 <div className="min-w-0 flex-1">
@@ -294,8 +329,12 @@ export default async function CustomerDetailsPage({
                     {account.variantName}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                      {account.status}
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${accountStatusClasses}`}>
+                      {account.status === "ACTIVE"
+                        ? "Active"
+                        : account.status === "SUSPENDED"
+                          ? "Suspended"
+                          : "Closed"}
                     </span>
                     <span className="text-xs text-slate-500">
                       {activeAssignments.length === 0
@@ -335,6 +374,11 @@ export default async function CustomerDetailsPage({
                     serialNumber: assignment.serialNumber,
                     assignedAt: formatDate(assignment.assignedAt),
                     locationDescription: assignment.locationDescription,
+                    initialReading: assignment.initialReading,
+                    latestReading: assignment.latestReading,
+                    latestReadingAt: assignment.latestReadingAt
+                      ? formatDate(assignment.latestReadingAt)
+                      : null,
                   }))}
                   availableMeters={availableMeters}
                   canManage={canManage}
@@ -404,6 +448,11 @@ export default async function CustomerDetailsPage({
         <div className="mt-4 border-t border-teal-100 pt-4">
           <CustomerMeterAccountForm
             customerId={customer.id}
+            fixedServiceVariant={
+              category === "domestic" && variants.length === 1
+                ? variants[0]
+                : undefined
+            }
             meters={availableMeters.map((meter) => ({
               id: meter.id,
               label: meter.serialNumber,
@@ -429,11 +478,11 @@ export default async function CustomerDetailsPage({
           { label: customer.fullName },
         ]}
       />
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <header className="flex items-start justify-between gap-3">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h1
-              className="truncate text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl"
+              className="break-words text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl"
               id="customer-details-title"
             >
               {customer.fullName}
@@ -453,31 +502,33 @@ export default async function CustomerDetailsPage({
               </span>
             </div>
           </div>
-          <CustomerWorkspaceMenu
-            canManage={canManage}
-            customerId={customer.id}
-            customerName={customer.fullName}
-            customerNumber={customer.customerNumber}
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            <CustomerWorkspaceMenu
+              canManage={canManage}
+              customerId={customer.id}
+              customerName={customer.fullName}
+              customerNumber={customer.customerNumber}
+            />
+          </div>
         </header>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <dl className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="min-w-0 rounded-xl bg-slate-50 p-4">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               Phone
-            </p>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold text-slate-900">
+            </dt>
+            <dd className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold text-slate-900">
               {customer.phone}
-            </p>
+            </dd>
           </div>
-          <div className="rounded-xl border border-slate-200 p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="min-w-0 rounded-xl bg-slate-50 p-4">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               Email
-            </p>
-            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-              <p className="min-w-0 break-words text-sm font-semibold text-slate-900">
+            </dt>
+            <dd className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+              <span className="min-w-0 break-words text-sm font-semibold text-slate-900">
                 {customer.email ?? "Not provided"}
-              </p>
+              </span>
               {customer.emailVerifiedAt ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                   <svg
@@ -498,12 +549,12 @@ export default async function CustomerDetailsPage({
                 <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                   No email
                 </span>
-              ) : !canInviteCustomer ? (
+              ) : (
                 <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                   Not verified
                 </span>
-              ) : null}
-            </div>
+              )}
+            </dd>
             {!customer.emailVerifiedAt && canInviteCustomer && customer.email && (
               <CustomerInvitationControl
                 customer={{
@@ -515,7 +566,17 @@ export default async function CustomerDetailsPage({
               />
             )}
           </div>
-        </div>
+          <div className="min-w-0 rounded-xl bg-slate-50 p-4">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Active service accounts
+            </dt>
+            <dd className="mt-2 text-sm font-semibold text-slate-900">
+              {activeAccountCount} account{activeAccountCount === 1 ? "" : "s"} ·{" "}
+              {activeAccountMeterCount} meter
+              {activeAccountMeterCount === 1 ? "" : "s"}
+            </dd>
+          </div>
+        </dl>
 
         <CustomerWorkspaceTabs
           canManage={canManage}
@@ -554,7 +615,7 @@ export default async function CustomerDetailsPage({
 
       <section
         aria-labelledby="service-accounts-title"
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       >
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -579,7 +640,7 @@ export default async function CustomerDetailsPage({
           domesticCount={domesticAccounts.length}
           domesticCreate={
             currentDomesticAccounts.length > 0 ? (
-              <p className="mt-4 rounded-lg border border-teal-100 bg-teal-50 p-3 text-sm text-teal-900">
+              <p className="mt-4 rounded-lg border-l-4 border-sky-600 bg-slate-50 p-3 text-sm text-slate-700">
                 This customer already has a current Domestic Water account. Add meters to that account for additional locations.
               </p>
             ) : (

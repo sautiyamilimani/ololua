@@ -4,15 +4,15 @@ import {
 } from "./stk-push-failure";
 
 const OAUTH_URL =
-  "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
+  "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
 const STK_PUSH_URL =
-  "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
+  "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 const STK_QUERY_URL =
-  "https://sandbox.safaricom.co.ke/mpesa/stkpushquery/v1/query";
+  "https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query";
 const TRANSACTION_STATUS_URL =
-  "https://sandbox.safaricom.co.ke/mpesa/transactionstatus/v1/query";
+  "https://api.safaricom.co.ke/mpesa/transactionstatus/v1/query";
 
-export type DarajaSandboxConfig = {
+export type DarajaConfig = {
   consumerKey: string;
   consumerSecret: string;
   passkey: string;
@@ -49,7 +49,7 @@ export type DarajaStkQueryResult =
     }
   | { kind: "ambiguous" };
 
-export type DarajaTransactionStatusConfig = DarajaSandboxConfig & {
+export type DarajaTransactionStatusConfig = DarajaConfig & {
   initiatorName: string;
   securityCredential: string;
 };
@@ -82,9 +82,56 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function readDarajaSandboxConfig(
+export function getDarajaConfigIssues(
   environment: DarajaEnvironment,
-): DarajaSandboxConfig | null {
+): string[] {
+  const issues: string[] = [];
+  const consumerKey = environment.CONSUMER_KEY?.trim();
+  const consumerSecret = environment.CONSUMER_SECRET?.trim();
+  const passkey = environment.PASSKEY?.trim();
+  const shortCode = environment.SHORT_CODE?.trim();
+  const callbackUrl = environment.CALLBACK_URL?.trim();
+
+  if (!consumerKey) issues.push("CONSUMER_KEY is missing");
+  if (!consumerSecret) issues.push("CONSUMER_SECRET is missing");
+  if (!passkey) issues.push("PASSKEY is missing");
+  if (!shortCode) {
+    issues.push("SHORT_CODE is missing");
+  } else if (!/^\d{5,7}$/u.test(shortCode)) {
+    issues.push("SHORT_CODE must contain 5 to 7 digits");
+  }
+  if (!callbackUrl) {
+    issues.push("CALLBACK_URL is missing");
+    return issues;
+  }
+
+  let parsedCallbackUrl: URL;
+  try {
+    parsedCallbackUrl = new URL(callbackUrl);
+  } catch {
+    issues.push("CALLBACK_URL must be a valid URL");
+    return issues;
+  }
+
+  if (
+    parsedCallbackUrl.protocol !== "https:" ||
+    parsedCallbackUrl.pathname !== "/payments/callback" ||
+    parsedCallbackUrl.search ||
+    parsedCallbackUrl.hash ||
+    parsedCallbackUrl.username ||
+    parsedCallbackUrl.password
+  ) {
+    issues.push(
+      "CALLBACK_URL must be HTTPS with the canonical /payments/callback path and no query or fragment",
+    );
+  }
+
+  return issues;
+}
+
+export function readDarajaConfig(
+  environment: DarajaEnvironment,
+): DarajaConfig | null {
   const consumerKey = environment.CONSUMER_KEY?.trim();
   const consumerSecret = environment.CONSUMER_SECRET?.trim();
   const passkey = environment.PASSKEY?.trim();
@@ -92,11 +139,11 @@ export function readDarajaSandboxConfig(
   const callbackUrl = environment.CALLBACK_URL?.trim();
 
   if (
+    getDarajaConfigIssues(environment).length > 0 ||
     !consumerKey ||
     !consumerSecret ||
     !passkey ||
     !shortCode ||
-    !/^\d{5,6}$/u.test(shortCode) ||
     !callbackUrl
   ) {
     return null;
@@ -132,7 +179,7 @@ export function readDarajaSandboxConfig(
 export function readDarajaTransactionStatusConfig(
   environment: DarajaEnvironment,
 ): DarajaTransactionStatusConfig | null {
-  const baseConfig = readDarajaSandboxConfig(environment);
+  const baseConfig = readDarajaConfig(environment);
   const initiatorName = environment.TRANSACTION_STATUS_INITIATOR?.trim();
   const securityCredential =
     environment.TRANSACTION_STATUS_SECURITY_CREDENTIAL?.trim();
@@ -175,7 +222,7 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 async function getDarajaAccessToken(
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   fetcher: typeof fetch,
 ): Promise<string | null> {
   let response: Response;
@@ -211,7 +258,7 @@ function parseProviderCode(value: unknown): number | null {
 }
 
 export async function sendDarajaStkPush(
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   request: DarajaStkPushRequest,
   fetcher: typeof fetch = fetch,
   now: Date = new Date(),
@@ -285,7 +332,7 @@ export async function sendDarajaStkPush(
 }
 
 export async function queryDarajaStkPush(
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   request: DarajaStkQueryRequest,
   fetcher: typeof fetch = fetch,
   now: Date = new Date(),

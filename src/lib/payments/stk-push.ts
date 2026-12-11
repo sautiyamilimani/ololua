@@ -26,14 +26,17 @@ import { centsToMoney, moneyToCents } from "./state";
 import {
   sendDarajaStkPush,
   queryDarajaStkPush,
-  type DarajaSandboxConfig,
+  type DarajaConfig,
   type DarajaStkQueryRequest,
   type DarajaStkQueryResult,
   type DarajaStkPushRequest,
   type DarajaStkPushResult,
 } from "./daraja";
 import type { StkPushInput } from "./stk-push-input";
-import type { StkPushCallback } from "./stk-push-callback";
+import {
+  getStkPushCallbackSettlementResult,
+  type StkPushCallback,
+} from "./stk-push-callback";
 import {
   getStkPushFailureMessage,
   type StkPushFailureReason,
@@ -55,7 +58,7 @@ type ReservationResult =
       kind: "ready";
       attempt: StkPushAttempt;
       providerRequest: DarajaStkPushRequest;
-      config: DarajaSandboxConfig;
+      config: DarajaConfig;
       actorUserId: string;
       sessionPolicy: SessionPolicy;
     }
@@ -92,7 +95,7 @@ export type StkPushInitiationResult =
   | { kind: "provider-ambiguous" };
 
 type StkPushSender = (
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   request: DarajaStkPushRequest,
 ) => Promise<DarajaStkPushResult>;
 
@@ -135,7 +138,7 @@ async function reserveStkPush(
   invoiceId: string,
   idempotencyKey: string,
   input: StkPushInput,
-  config: DarajaSandboxConfig | null,
+  config: DarajaConfig | null,
 ): Promise<ReservationResult> {
   const now = new Date();
 
@@ -405,7 +408,7 @@ export async function initiateStkPush(
   invoiceId: string,
   idempotencyKey: string,
   input: StkPushInput,
-  config: DarajaSandboxConfig | null,
+  config: DarajaConfig | null,
   sender: StkPushSender = sendDarajaStkPush,
 ): Promise<StkPushInitiationResult> {
   if (
@@ -470,7 +473,7 @@ export type StkPushCallbackResult =
   | { kind: "retryable" };
 
 type StkPushQuery = (
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   request: DarajaStkQueryRequest,
 ) => Promise<DarajaStkQueryResult>;
 
@@ -483,7 +486,6 @@ export type StkPushStatusCheckResult =
     }
   | {
       kind: "provider-completed";
-      outstandingAmount: string;
       sessionPolicy: SessionPolicy;
     }
   | { kind: "provider-ambiguous" }
@@ -505,7 +507,7 @@ type StkPushStatusCheckReservation =
       merchantRequestId: string;
       actorUserId: string;
       statusCheckId: string;
-      config: DarajaSandboxConfig;
+      config: DarajaConfig;
       sessionPolicy: SessionPolicy;
     }
   | Exclude<StkPushStatusCheckResult, {
@@ -519,7 +521,7 @@ export async function checkStkPushStatus(
   sessionToken: string,
   invoiceId: string,
   paymentId: string,
-  config: DarajaSandboxConfig | null,
+  config: DarajaConfig | null,
   query: StkPushQuery = queryDarajaStkPush,
 ): Promise<StkPushStatusCheckResult> {
   if (!UUID_PATTERN.test(invoiceId) || !UUID_PATTERN.test(paymentId)) {
@@ -629,16 +631,6 @@ export async function checkStkPushStatus(
     return { kind: "provider-ambiguous" };
   }
   if (providerResult.kind === "completed") {
-    const settlement = await applyStkPushQueryResult(
-      paymentId,
-      {
-        checkoutRequestId: reservation.checkoutRequestId,
-        merchantRequestId: reservation.merchantRequestId,
-        receiptNumber: null,
-      },
-      providerResult,
-      "stk_query",
-    );
     await db
       .update(customerMeterPaymentStatusChecks)
       .set({
@@ -647,12 +639,8 @@ export async function checkStkPushStatus(
         processedAt: new Date(),
       })
       .where(eq(customerMeterPaymentStatusChecks.id, reservation.statusCheckId));
-    if (settlement.kind !== "settled") {
-      return { kind: "provider-ambiguous" };
-    }
     return {
       kind: "provider-completed",
-      outstandingAmount: settlement.outstandingAmount,
       sessionPolicy: reservation.sessionPolicy,
     };
   }
@@ -733,7 +721,7 @@ export async function checkStkPushStatus(
   });
 }
 
-export async function applyStkPushQueryResult(
+export async function applyStkPushResult(
   paymentId: string,
   callback: Pick<
     StkPushCallback,
@@ -881,37 +869,6 @@ export async function applyStkPushQueryResult(
         .update(customerMeterPayments)
         .set({ status: "FAILED", updatedAt: now })
         .where(eq(customerMeterPayments.id, payment.id));
-      const failureMessage = getStkPushFailureMessage(result.failureReason);
-      if (source === "callback") {
-        const [lastCheck] = await transaction
-          .select({
-            attemptNumber: customerMeterPaymentStatusChecks.attemptNumber,
-          })
-          .from(customerMeterPaymentStatusChecks)
-          .where(
-            and(
-              eq(customerMeterPaymentStatusChecks.paymentId, payment.id),
-              eq(customerMeterPaymentStatusChecks.checkType, "STK_QUERY"),
-            ),
-          )
-          .orderBy(desc(customerMeterPaymentStatusChecks.createdAt))
-          .limit(1);
-        const [callbackCheck] = await transaction
-          .insert(customerMeterPaymentStatusChecks)
-          .values({
-            paymentId: payment.id,
-            checkType: "STK_QUERY",
-            status: "FAILED",
-            attemptNumber: (lastCheck?.attemptNumber ?? 0) + 1,
-            resultCode: String(result.resultCode),
-            resultDescription: failureMessage,
-            processedAt: now,
-          })
-          .returning({ id: customerMeterPaymentStatusChecks.id });
-        if (!callbackCheck) {
-          throw new Error("The callback failure status could not be recorded.");
-        }
-      }
       await transaction.insert(auditLogs).values({
         actorUserId: null,
         action: "customer_meter_payment.stk_push_failed",
@@ -1042,8 +999,6 @@ export async function applyStkPushQueryResult(
 
 export async function processStkPushCallback(
   callback: StkPushCallback,
-  config: DarajaSandboxConfig | null,
-  query: StkPushQuery = queryDarajaStkPush,
 ): Promise<StkPushCallbackResult> {
   const [payment] = await db
     .select({
@@ -1073,21 +1028,15 @@ export async function processStkPushCallback(
   if (payment.status !== "PENDING" && payment.status !== "COMPLETED") {
     throw new Error("The STK payment has an unsupported status.");
   }
-  if (
-    !payment.checkoutRequestId ||
-    !payment.merchantRequestId ||
-    !config
-  ) {
-    return { kind: "retryable" };
-  }
+  const callbackResult = getStkPushCallbackSettlementResult(callback);
+  if (callbackResult.kind === "retryable") return callbackResult;
 
-  const queryResult = await query(config, {
-    checkoutRequestId: payment.checkoutRequestId,
-    merchantRequestId: payment.merchantRequestId,
-  });
-  if (queryResult.kind === "ambiguous") return { kind: "retryable" };
-
-  return applyStkPushQueryResult(payment.id, callback, queryResult);
+  return applyStkPushResult(
+    payment.id,
+    callback,
+    callbackResult,
+    "callback",
+  );
 }
 
 const STK_RECONCILIATION_INITIAL_DELAY_MS = 2 * 60 * 1000;
@@ -1115,7 +1064,7 @@ type ReconciliationReservation = {
 };
 
 export async function reconcilePendingStkPushes(
-  config: DarajaSandboxConfig | null,
+  config: DarajaConfig | null,
   query: StkPushQuery = queryDarajaStkPush,
   now: Date = new Date(),
 ): Promise<StkReconciliationResult> {
@@ -1252,7 +1201,7 @@ export async function reconcilePendingStkPushes(
     }
 
     if (providerResult.kind === "completed") {
-      const settlement = await applyStkPushQueryResult(
+      const settlement = await applyStkPushResult(
         reservation.paymentId,
         {
           checkoutRequestId: reservation.checkoutRequestId,

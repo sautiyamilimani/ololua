@@ -15,16 +15,16 @@ import {
 } from "./invoice-settlement";
 import {
   requestDarajaTransactionStatus,
-  type DarajaSandboxConfig,
+  type DarajaConfig,
   type DarajaStkQueryRequest,
   type DarajaStkQueryResult,
   type DarajaTransactionStatusConfig,
 } from "./daraja";
-import { applyStkPushQueryResult } from "./stk-push";
+import { applyStkPushResult } from "./stk-push";
 import { moneyToCents, centsToMoney } from "./state";
 
 type StatusCheckQuery = (
-  config: DarajaSandboxConfig,
+  config: DarajaConfig,
   request: DarajaStkQueryRequest,
 ) => Promise<DarajaStkQueryResult>;
 
@@ -164,7 +164,7 @@ export async function startReceiptVerification(
       | ReceiptCheckReservation
       | Exclude<
           ReceiptVerificationStartResult,
-          { kind: "accepted" | "existing" }
+          { kind: "accepted" }
         >
     > => {
       const [payment] = await transaction
@@ -388,7 +388,7 @@ export async function processReceiptVerificationCallback(
   checkId: string,
   token: string,
   body: unknown,
-  config: DarajaSandboxConfig | null,
+  config: DarajaConfig | null,
   queryStk: StatusCheckQuery,
 ): Promise<ReceiptVerificationCallbackResult> {
   if (
@@ -544,7 +544,7 @@ export async function processReceiptVerificationCallback(
     return { kind: "failed" };
   }
 
-  const settlement = await applyStkPushQueryResult(
+  const settlement = await applyStkPushResult(
     statusCheck.paymentId,
     {
       checkoutRequestId: payment.checkoutRequestId,

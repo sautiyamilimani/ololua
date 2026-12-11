@@ -20,7 +20,7 @@ CSRF headers, and the exact application origin.
 }
 ```
 
-`locationDescription` is optional and accepts a string of up to 500 characters or `null`. It describes this meter installation, not the service account or service variant.
+`locationDescription` is required and must be a non-empty string of up to 500 characters. The selected service account identifies its customer. The location describes this meter installation, not the service account or service variant.
 
 The meter must exist and be `ACTIVE`. The service account must exist and be
 `ACTIVE`. The customer must not be trashed. A meter may have only one active

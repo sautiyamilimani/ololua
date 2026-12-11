@@ -14,12 +14,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function CustomerMeterAccountForm({
   customerId,
   variants,
+  fixedServiceVariant,
   zones,
   meters,
   navigateToAccountDetails = true,
 }: {
   customerId: string;
   variants: Option[];
+  fixedServiceVariant?: Option;
   zones: Option[];
   meters: Option[];
   navigateToAccountDetails?: boolean;
@@ -34,6 +36,11 @@ export function CustomerMeterAccountForm({
     if (submitting) return;
     const form = new FormData(event.currentTarget);
     const selectedMeterId = String(form.get("meterId") ?? "") || null;
+    const locationDescription = String(form.get("locationDescription") ?? "").trim();
+    if (selectedMeterId && !locationDescription) {
+      notifications.error("Enter the meter location before assigning the meter.");
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -50,9 +57,7 @@ export function CustomerMeterAccountForm({
           customerId,
           serviceVariantId: String(form.get("serviceVariantId") ?? ""),
           zoneId: String(form.get("zoneId") ?? "") || null,
-          locationDescription: selectedMeterId
-            ? String(form.get("locationDescription") ?? "").trim() || null
-            : null,
+          locationDescription: selectedMeterId ? locationDescription : null,
           notes: String(form.get("notes") ?? "").trim() || null,
           meterId: selectedMeterId,
         }),
@@ -109,17 +114,33 @@ export function CustomerMeterAccountForm({
 
   return (
     <form className="space-y-5" onSubmit={(event) => void handleSubmit(event)}>
-      <div>
-        <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="serviceVariantId">
-          Service variant
-        </label>
-        <select className={fieldClass} id="serviceVariantId" name="serviceVariantId" required>
-          <option value="">Select a service variant</option>
+      {fixedServiceVariant ? (
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">
+            Service variant
+          </span>
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+            {fixedServiceVariant.label}
+          </p>
+          <input
+            name="serviceVariantId"
+            type="hidden"
+            value={fixedServiceVariant.id}
+          />
+        </div>
+      ) : (
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="serviceVariantId">
+            Service variant
+          </label>
+          <select className={fieldClass} id="serviceVariantId" name="serviceVariantId" required>
+            <option value="">Select a service variant</option>
             {variants.map((variant) => (
-            <option key={`account-variant-${variant.id}`} value={variant.id}>{variant.label}</option>
-          ))}
-        </select>
-      </div>
+              <option key={`account-variant-${variant.id}`} value={variant.id}>{variant.label}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div>
         <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="zoneId">
           Zone
@@ -133,7 +154,7 @@ export function CustomerMeterAccountForm({
       </div>
       <div>
         <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="meterId">
-          Initial meter
+          Initial meter (optional)
         </label>
         <select
           className={fieldClass}
@@ -151,13 +172,14 @@ export function CustomerMeterAccountForm({
       {meterId && (
         <div>
           <label className="mb-1.5 block text-sm font-medium text-slate-700" htmlFor="locationDescription">
-            Meter location
+            Meter location <span aria-hidden="true">*</span>
           </label>
           <input
             className={fieldClass}
             id="locationDescription"
             maxLength={500}
             name="locationDescription"
+            required
           />
           <p className="mt-1 text-xs text-slate-500">
             This location is saved on the meter assignment.

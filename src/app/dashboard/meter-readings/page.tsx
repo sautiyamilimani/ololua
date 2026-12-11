@@ -310,7 +310,7 @@ export default async function MeterReadingsPage({
                           </p>
                         </td>
                         <td className="px-3 py-4">
-                          <p className="font-mono font-bold tabular-nums text-[var(--ink)]">
+                          <p className="inline-flex rounded-lg bg-[var(--surface-container)] px-2.5 py-1 font-mono text-base font-extrabold tabular-nums text-[var(--ink)]">
                             {reading.previousReading} → {reading.currentReading} m³
                           </p>
                         </td>
@@ -320,7 +320,7 @@ export default async function MeterReadingsPage({
                         <td className="px-3 py-4">
                           {reading.invoice ? (
                             <>
-                              <p className="font-semibold tabular-nums text-[var(--ink)]">
+                              <p className="text-sm font-medium tabular-nums text-[var(--muted)]">
                                 {formatKes(reading.invoice.totalAmount)}
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -368,52 +368,41 @@ export default async function MeterReadingsPage({
             {readings.map((reading) => (
               <li key={`reading-${reading.id}`}>
                 <details className="group rounded-2xl bg-[var(--surface-container-low)] p-1 shadow-[var(--shadow-soft)] transition-colors open:bg-[var(--surface-container)]">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3.5 py-3 sm:px-4 [&::-webkit-details-marker]:hidden">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="truncate text-sm font-bold text-[var(--ink)]">
+                  <summary className="block min-h-14 cursor-pointer list-none rounded-xl px-3.5 py-3 sm:px-4 [&::-webkit-details-marker]:hidden">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-bold text-[var(--ink)]">
                           {reading.customerName}
-                        </span>
-                        {reading.unusualConsumptionFlag && (
-                          <span className="inline-flex items-center rounded-full bg-[var(--warn-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warn)]">
-                            0 m³
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[var(--muted)]">
-                        <span className="inline-flex items-center gap-1">
-                          <MaterialIcon name="location_on" size={14} />
-                          {reading.locationDescription || "Location not specified"}
-                        </span>
-                        <span className="tabular-nums">
-                          {formatNairobiDateTime(reading.readingAt)} ·{" "}
-                          {reading.meterSerialNumber}
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <div className="text-right">
-                        <p className="text-sm font-extrabold tabular-nums text-[var(--ink)]">
-                          {reading.invoice
-                            ? formatKes(reading.invoice.totalAmount)
-                          : "No invoice"}
                         </p>
-                        {reading.invoice && (
-                          <div className="mt-1 flex flex-col items-end gap-1">
-                            <p className="font-mono text-[11px] text-[var(--muted)]">
-                              {reading.invoice.invoiceNumber}
-                            </p>
-                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${getInvoiceStatusClasses(reading.invoice.status)}`}>
-                              {reading.invoice.status.replaceAll("_", " ")}
-                            </span>
-                          </div>
-                        )}
+                        <p className="mt-1 flex min-w-0 items-start gap-1 text-xs text-[var(--muted)]">
+                          <MaterialIcon className="mt-0.5 shrink-0" name="location_on" size={14} />
+                          <span className="min-w-0 break-words">
+                            {reading.locationDescription || "Location not specified"}
+                          </span>
+                        </p>
                       </div>
-                      <span className="transition-transform group-open:rotate-180">
-                        <MaterialIcon name="expand_more" size={20} />
-                      </span>
+                      {reading.unusualConsumptionFlag && (
+                        <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--warn-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warn)]">
+                          0 m³
+                        </span>
+                      )}
                     </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <p className="font-mono text-sm font-extrabold tabular-nums text-[var(--ink)]">
+                        {reading.previousReading} → {reading.currentReading} m³
+                      </p>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <p className="text-right text-[11px] tabular-nums text-[var(--muted)]">
+                          {reading.invoice ? formatKes(reading.invoice.totalAmount) : "No invoice"}
+                        </p>
+                        <span className="transition-transform group-open:rotate-180">
+                          <MaterialIcon name="expand_more" size={20} />
+                        </span>
+                      </div>
+                    </div>
+                    <p className="mt-1 text-[11px] tabular-nums text-[var(--muted)]">
+                      {formatNairobiDateTime(reading.readingAt)} · {reading.meterSerialNumber}
+                    </p>
                   </summary>
 
                   <div className="px-3.5 py-3 text-sm sm:px-4">

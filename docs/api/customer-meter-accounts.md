@@ -34,7 +34,7 @@ Creates an active account for an active customer.
 }
 ```
 
-`meterId` is optional. When supplied, the meter must be active and have no active assignment. Account creation and initial meter assignment commit together. The optional `locationDescription` field is accepted only when `meterId` is supplied and is stored on the new meter assignment. If no meter is selected, add a meter later and provide its location with that assignment.
+`meterId` is optional. When supplied, the meter must be active and have no active assignment, and a non-empty `locationDescription` of up to 500 characters is required. Account creation and initial meter assignment commit together. The location is stored on the new meter assignment. If no meter is selected, add a meter later and provide its location with that assignment.
 
 Creating a second non-closed Domestic Water account for the same customer returns `409 DOMESTIC_ACCOUNT_EXISTS`; assign more meters to the existing account instead. A closed historical account does not prevent a new current account.
 

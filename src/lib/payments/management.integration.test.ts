@@ -36,7 +36,7 @@ import {
   type StkPushInitiationResult,
 } from "./stk-push";
 import type {
-  DarajaSandboxConfig,
+  DarajaConfig,
   DarajaStkPushResult,
 } from "./daraja";
 
@@ -181,7 +181,7 @@ async function createFixture(): Promise<{
   };
 }
 
-const stkConfig: DarajaSandboxConfig = {
+const stkConfig: DarajaConfig = {
   consumerKey: "test-key",
   consumerSecret: "test-secret",
   passkey: "test-passkey",
@@ -398,7 +398,7 @@ test("STK Push stores a pending invoice payment and never resends an idempotent 
   assertLocalDatabase();
   const fixture = await createFixture();
   const idempotencyKey = randomUUID();
-  const config: DarajaSandboxConfig = {
+  const config: DarajaConfig = {
     consumerKey: "test-key",
     consumerSecret: "test-secret",
     passkey: "test-passkey",
@@ -512,7 +512,7 @@ test("STK Push stores a pending invoice payment and never resends an idempotent 
 test("STK provider rejection fails the attempt while ambiguous results stay pending", async () => {
   assertLocalDatabase();
   const fixture = await createFixture();
-  const config: DarajaSandboxConfig = {
+  const config: DarajaConfig = {
     consumerKey: "test-key",
     consumerSecret: "test-secret",
     passkey: "test-passkey",
@@ -645,7 +645,7 @@ test("a provider-confirmed failed STK status marks the attempt retryable", async
   });
 });
 
-test("a provider-confirmed completed STK status settles before its callback receipt", async () => {
+test("a provider-confirmed completed STK status stays pending until its callback receipt", async () => {
   assertLocalDatabase();
   const fixture = await createFixture();
   const attempt = await createPendingStkAttempt(
@@ -672,8 +672,8 @@ test("a provider-confirmed completed STK status settles before its callback rece
     .from(customerMeterPayments)
     .where(eq(customerMeterPayments.id, attempt.paymentId))
     .limit(1);
-  assert.equal(payment?.status, "COMPLETED");
-  assert.ok(payment?.paidAt);
+  assert.equal(payment?.status, "PENDING");
+  assert.equal(payment?.paidAt, null);
   assert.equal(payment?.externalReference, null);
 });
 
@@ -718,7 +718,7 @@ test("an ambiguous STK request cannot be queried or retried automatically", asyn
   assert.equal(queryCalls, 0);
 });
 
-test("STK callback verifies and settles once, allocating the balance and crediting the excess", async () => {
+test("STK callback settles once, allocating the balance and crediting the excess", async () => {
   assertLocalDatabase();
   const fixture = await createFixture();
   const attempt = await createPendingStkAttempt(
@@ -732,34 +732,13 @@ test("STK callback verifies and settles once, allocating the balance and crediti
     resultCode: 0,
     receiptNumber: `Q${randomUUID().replace(/-/gu, "").slice(0, 9).toUpperCase()}`,
   };
-  let queryCalls = 0;
-  const query = async (
-    _config: DarajaSandboxConfig,
-    request: { checkoutRequestId: string; merchantRequestId: string },
-  ) => {
-    queryCalls += 1;
-    assert.deepEqual(request, {
-      checkoutRequestId: attempt.checkoutRequestId,
-      merchantRequestId: attempt.merchantRequestId,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    return { kind: "completed" as const };
-  };
-
-  const settled = await processStkPushCallback(callback, stkConfig, query);
+  const settled = await processStkPushCallback(callback);
   assert.deepEqual(settled, {
     kind: "settled",
     outstandingAmount: "0.00",
   });
-  const duplicate = await processStkPushCallback(
-    callback,
-    stkConfig,
-    async () => {
-      throw new Error("A terminal callback must not query Daraja again.");
-    },
-  );
+  const duplicate = await processStkPushCallback(callback);
   assert.deepEqual(duplicate, { kind: "duplicate" });
-  assert.equal(queryCalls, 1);
 
   const [payment] = await db
     .select({
@@ -828,8 +807,6 @@ test("confirmed payment for a cancelled invoice is credited without changing the
       resultCode: 0,
       receiptNumber,
     },
-    stkConfig,
-    async () => ({ kind: "completed" }),
   );
   assert.deepEqual(result, {
     kind: "settled",
@@ -861,7 +838,7 @@ test("confirmed payment for a cancelled invoice is credited without changing the
   assert.equal(invoice?.status, "CANCELLED");
 });
 
-test("STK callback failures are terminal only after query confirmation", async () => {
+test("STK callback result settles failures directly and requires a receipt for success", async () => {
   assertLocalDatabase();
   const fixture = await createFixture();
   const failedAttempt = await createPendingStkAttempt(
@@ -882,10 +859,6 @@ test("STK callback failures are terminal only after query confirmation", async (
       resultCode: 1,
       receiptNumber: null,
     },
-    stkConfig,
-    async () => {
-      throw new Error("An unmatched callback must not query Daraja.");
-    },
   );
   assert.deepEqual(unmatched, { kind: "unmatched" });
 
@@ -893,15 +866,9 @@ test("STK callback failures are terminal only after query confirmation", async (
     {
       checkoutRequestId: failedAttempt.checkoutRequestId,
       merchantRequestId: failedAttempt.merchantRequestId,
-      resultCode: 0,
+      resultCode: 1,
       receiptNumber: null,
     },
-    stkConfig,
-    async () => ({
-      kind: "failed",
-      resultCode: 1,
-      failureReason: "INSUFFICIENT_FUNDS",
-    }),
   );
   assert.deepEqual(failed, { kind: "failed" });
 
@@ -912,25 +879,7 @@ test("STK callback failures are terminal only after query confirmation", async (
     })
     .from(customerMeterPaymentStatusChecks)
     .where(eq(customerMeterPaymentStatusChecks.paymentId, failedAttempt.paymentId));
-  assert.deepEqual(failureChecks, [
-    {
-      resultCode: "1",
-      resultDescription:
-        "Not enough M-Pesa balance. Ask the customer to top up, then resend the prompt.",
-    },
-  ]);
-
-  const retryable = await processStkPushCallback(
-    {
-      checkoutRequestId: pendingAttempt.checkoutRequestId,
-      merchantRequestId: pendingAttempt.merchantRequestId,
-      resultCode: 1,
-      receiptNumber: null,
-    },
-    stkConfig,
-    async () => ({ kind: "ambiguous" }),
-  );
-  assert.deepEqual(retryable, { kind: "retryable" });
+  assert.deepEqual(failureChecks, []);
 
   const missingReceipt = await processStkPushCallback(
     {
@@ -939,13 +888,8 @@ test("STK callback failures are terminal only after query confirmation", async (
       resultCode: 0,
       receiptNumber: null,
     },
-    stkConfig,
-    async () => ({ kind: "completed" }),
   );
-  assert.deepEqual(missingReceipt, {
-    kind: "settled",
-    outstandingAmount: "50.00",
-  });
+  assert.deepEqual(missingReceipt, { kind: "retryable" });
 
   const payments = await db
     .select({
@@ -963,13 +907,13 @@ test("STK callback failures are terminal only after query confirmation", async (
   const failedPayment = payments.find(
     (payment) => payment.id === failedAttempt.paymentId,
   );
-  const completedPayment = payments.find(
+  const pendingPayment = payments.find(
     (payment) => payment.id === pendingAttempt.paymentId,
   );
   assert.equal(failedPayment?.status, "FAILED");
   assert.equal(failedPayment?.paidAt, null);
-  assert.equal(completedPayment?.status, "COMPLETED");
-  assert.ok(completedPayment?.paidAt);
+  assert.equal(pendingPayment?.status, "PENDING");
+  assert.equal(pendingPayment?.paidAt, null);
 });
 
 test("invoice payments are capped, idempotent, and retain meter credit", async () => {

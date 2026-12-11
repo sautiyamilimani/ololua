@@ -264,9 +264,12 @@ export function CustomerCreateForm({
             maxLength={254}
             onChange={(event) => {
               const email = event.currentTarget.value;
+              const nextEmailIsValid = EMAIL_PATTERN.test(email.trim());
               updateField("email", email);
-              if (!EMAIL_PATTERN.test(email.trim())) {
+              if (!nextEmailIsValid) {
                 setInviteAfterCreate(false);
+              } else if (!validEmail && canInviteCustomers) {
+                setInviteAfterCreate(true);
               }
             }}
             type="email"
@@ -300,14 +303,14 @@ export function CustomerCreateForm({
           />
           <span>
             <span className="block text-sm font-bold text-[var(--ink)]">
-              Send portal verification &amp; invite email
+              Send portal activation link
             </span>
             <span
               className="mt-1 block text-sm leading-5 text-[var(--muted)]"
               id="customer-invite-help"
             >
               {validEmail
-                ? "The customer verifies this address when accepting the invite and choosing a password. Delivery may be queued."
+                ? "The customer can verify this email and set a password from the invitation. Delivery may be queued."
                 : "Enter a valid email address to enable this option."}
             </span>
           </span>

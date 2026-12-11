@@ -2,21 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   getNairobiTimestamp,
+  getDarajaConfigIssues,
   queryDarajaStkPush,
-  readDarajaSandboxConfig,
+  readDarajaConfig,
   sendDarajaStkPush,
-  type DarajaSandboxConfig,
+  type DarajaConfig,
 } from "./daraja";
+import {
+  getDarajaCallbackSourceIp,
+  parseDarajaCallbackAllowedIps,
+} from "./daraja-callback-ip";
 
-const config: DarajaSandboxConfig = {
-  consumerKey: "sandbox-consumer-key",
-  consumerSecret: "sandbox-consumer-secret",
-  passkey: "sandbox-passkey",
+const config: DarajaConfig = {
+  consumerKey: "test-consumer-key",
+  consumerSecret: "test-consumer-secret",
+  passkey: "test-passkey",
   shortCode: "174379",
   callbackUrl: "https://example.ngrok-free.app/payments/callback",
 };
 
-test("Daraja STK requests use sandbox OAuth and PayBill parameters", async () => {
+test("Daraja STK requests use production endpoints and PayBill parameters", async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const responses = [
     new Response(JSON.stringify({ access_token: "sandbox-token" }), {
@@ -55,16 +60,16 @@ test("Daraja STK requests use sandbox OAuth and PayBill parameters", async () =>
   });
   assert.equal(
     calls[0]?.url,
-    "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+    "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
   );
   assert.equal(
     calls[0]?.init?.headers &&
       new Headers(calls[0].init.headers).get("authorization"),
-    `Basic ${Buffer.from("sandbox-consumer-key:sandbox-consumer-secret").toString("base64")}`,
+    `Basic ${Buffer.from("test-consumer-key:test-consumer-secret").toString("base64")}`,
   );
   assert.equal(
     calls[1]?.url,
-    "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest",
+    "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest",
   );
 
   const body = JSON.parse(String(calls[1]?.init?.body)) as Record<
@@ -73,7 +78,7 @@ test("Daraja STK requests use sandbox OAuth and PayBill parameters", async () =>
   >;
   const timestamp = "20261205050000";
   assert.equal(body.BusinessShortCode, "174379");
-  assert.equal(body.Password, Buffer.from(`174379sandbox-passkey${timestamp}`).toString("base64"));
+  assert.equal(body.Password, Buffer.from(`174379test-passkey${timestamp}`).toString("base64"));
   assert.equal(body.Timestamp, timestamp);
   assert.equal(body.TransactionType, "CustomerPayBillOnline");
   assert.equal(body.Amount, 1250);
@@ -123,7 +128,7 @@ test("Daraja classifies definitive rejections and ambiguous provider responses",
   );
 });
 
-test("Daraja STK Query uses the sandbox and confirms only matching final results", async () => {
+test("Daraja STK Query uses production endpoints and confirms final results", async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const responses = [
     new Response(JSON.stringify({ access_token: "sandbox-token" }), {
@@ -161,7 +166,7 @@ test("Daraja STK Query uses the sandbox and confirms only matching final results
   );
   assert.equal(
     calls[1]?.url,
-    "https://sandbox.safaricom.co.ke/mpesa/stkpushquery/v1/query",
+    "https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query",
   );
   const body = JSON.parse(String(calls[1]?.init?.body)) as Record<
     string,
@@ -171,7 +176,7 @@ test("Daraja STK Query uses the sandbox and confirms only matching final results
   assert.equal(body.Timestamp, "20261205050000");
   assert.equal(
     body.Password,
-    Buffer.from("174379sandbox-passkey20261205050000").toString("base64"),
+    Buffer.from("174379test-passkey20261205050000").toString("base64"),
   );
   assert.equal(body.CheckoutRequestID, "ws_CO_test");
 
@@ -269,32 +274,119 @@ test("Daraja timestamps are formatted in Africa/Nairobi time", () => {
 test("Daraja configuration requires the public HTTPS callback path", () => {
   const environment = {
     NODE_ENV: "test",
-    CONSUMER_KEY: "sandbox-consumer-key",
-    CONSUMER_SECRET: "sandbox-consumer-secret",
-    PASSKEY: "sandbox-passkey",
+    CONSUMER_KEY: "test-consumer-key",
+    CONSUMER_SECRET: "test-consumer-secret",
+    PASSKEY: "test-passkey",
     SHORT_CODE: "174379",
     CALLBACK_URL: config.callbackUrl,
   };
-  assert.deepEqual(readDarajaSandboxConfig(environment), config);
+  assert.deepEqual(readDarajaConfig(environment), config);
+  assert.deepEqual(
+    readDarajaConfig({ ...environment, SHORT_CODE: "1234567" }),
+    { ...config, shortCode: "1234567" },
+  );
   assert.equal(
-    readDarajaSandboxConfig({
+    readDarajaConfig({ ...environment, SHORT_CODE: "12345678" }),
+    null,
+  );
+  assert.equal(
+    readDarajaConfig({
       ...environment,
       CALLBACK_URL: "http://localhost:3000/payments/callback/",
     }),
     null,
   );
   assert.equal(
-    readDarajaSandboxConfig({
+    readDarajaConfig({
       ...environment,
       CALLBACK_URL: "https://example.ngrok-free.app/wrong-path",
     }),
     null,
   );
   assert.equal(
-    readDarajaSandboxConfig({
+    readDarajaConfig({
       ...environment,
       CALLBACK_URL: "https://example.ngrok-free.app/payments/callback/",
     }),
     null,
+  );
+});
+
+test("Daraja configuration diagnostics report field issues without values", () => {
+  const issues = getDarajaConfigIssues({
+    CONSUMER_KEY: "private-consumer-key",
+    CONSUMER_SECRET: "private-consumer-secret",
+    PASSKEY: "private-passkey",
+    SHORT_CODE: "abc",
+    CALLBACK_URL: "http://localhost:3000/payments/callback",
+  });
+
+  assert.deepEqual(issues, [
+    "SHORT_CODE must contain 5 to 7 digits",
+    "CALLBACK_URL must be HTTPS with the canonical /payments/callback path and no query or fragment",
+  ]);
+  assert.equal(JSON.stringify(issues).includes("private-"), false);
+  assert.deepEqual(
+    getDarajaConfigIssues({
+      CONSUMER_KEY: "",
+      CONSUMER_SECRET: "",
+      PASSKEY: "",
+      SHORT_CODE: "",
+      CALLBACK_URL: "",
+    }),
+    [
+      "CONSUMER_KEY is missing",
+      "CONSUMER_SECRET is missing",
+      "PASSKEY is missing",
+      "SHORT_CODE is missing",
+      "CALLBACK_URL is missing",
+    ],
+  );
+});
+
+test("Daraja callback IP allowlist parses addresses and checks Vercel source IP", () => {
+  const safaricomIps = [
+    "196.201.214.200",
+    "196.201.214.206",
+    "196.201.213.114",
+    "196.201.214.207",
+    "196.201.214.208",
+    "196.201.213.44",
+    "196.201.212.127",
+    "196.201.212.138",
+    "196.201.212.129",
+    "196.201.212.136",
+    "196.201.212.74",
+    "196.201.212.69",
+  ];
+  const allowedIps = parseDarajaCallbackAllowedIps(safaricomIps.join(","));
+  assert.deepEqual([...(allowedIps ?? new Set<string>()).values()], safaricomIps);
+  assert.equal(
+    parseDarajaCallbackAllowedIps("196.201.214.200,not-an-ip"),
+    null,
+  );
+  assert.equal(parseDarajaCallbackAllowedIps(""), null);
+
+  const request = new Request("https://example.test/payments/callback", {
+    headers: {
+      "x-forwarded-for": "196.201.214.200",
+      "x-real-ip": "203.0.113.5",
+    },
+  });
+  assert.equal(getDarajaCallbackSourceIp(request), "196.201.214.200");
+  assert.equal(allowedIps?.has(getDarajaCallbackSourceIp(request) ?? ""), true);
+
+  const spoofedHeaderRequest = new Request(
+    "https://example.test/payments/callback",
+    {
+      headers: {
+        "x-forwarded-for": "203.0.113.5",
+        "x-real-ip": "196.201.214.200",
+      },
+    },
+  );
+  assert.equal(
+    allowedIps?.has(getDarajaCallbackSourceIp(spoofedHeaderRequest) ?? ""),
+    false,
   );
 });

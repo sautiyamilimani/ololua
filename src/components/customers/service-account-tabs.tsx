@@ -31,9 +31,9 @@ export function ServiceAccountTabs({
     label: string;
     count: number;
   }> = [
-    { key: "domestic", label: "DOMESTIC WATER", count: domesticCount },
-    { key: "tankered", label: "TANKERED", count: tankeredCount },
-    { key: "bottled", label: "BOTTLED", count: bottledCount },
+    { key: "domestic", label: "Domestic Water", count: domesticCount },
+    { key: "tankered", label: "Tankered", count: tankeredCount },
+    { key: "bottled", label: "Bottled", count: bottledCount },
   ];
 
   return (
@@ -48,7 +48,7 @@ export function ServiceAccountTabs({
             aria-selected={activeTab === tab.key}
             className={`min-h-12 border-b-2 px-2 text-xs font-bold tracking-wide transition sm:text-sm ${
               activeTab === tab.key
-                ? "border-teal-800 text-teal-900"
+                ? "border-sky-700 text-sky-800"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
             key={`service-account-tab-${tab.key}`}

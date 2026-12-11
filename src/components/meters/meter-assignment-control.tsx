@@ -44,7 +44,8 @@ export function MeterAssignmentControl({
 
   async function assign(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!accountId || submitting) return;
+    const normalizedLocationDescription = locationDescription.trim();
+    if (!accountId || !normalizedLocationDescription || submitting) return;
 
     setSubmitting(true);
     try {
@@ -60,7 +61,7 @@ export function MeterAssignmentControl({
         body: JSON.stringify({
           meterId,
           accountId,
-          locationDescription: locationDescription.trim() || null,
+          locationDescription: normalizedLocationDescription,
         }),
       });
       const payload: unknown = await response.json().catch(() => null);
@@ -221,6 +222,7 @@ export function MeterAssignmentControl({
                 className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
                 id="meterAssignmentAccount"
                 onChange={(event) => setAccountId(event.target.value)}
+                required
                 value={accountId}
               >
                 <option value="">Select a customer service account</option>
@@ -234,7 +236,7 @@ export function MeterAssignmentControl({
                 className="mb-1.5 mt-3 block text-sm font-medium text-slate-700"
                 htmlFor="meterAssignmentLocation"
               >
-                Meter location
+                Meter location <span aria-hidden="true">*</span>
               </label>
               <input
                 className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
@@ -243,11 +245,14 @@ export function MeterAssignmentControl({
                 onChange={(event) =>
                   setLocationDescription(event.target.value)
                 }
+                required
                 value={locationDescription}
               />
               <button
                 className="mt-3 min-h-11 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-                disabled={submitting || !accountId}
+                disabled={
+                  submitting || !accountId || !locationDescription.trim()
+                }
                 type="submit"
               >
                 {submitting ? "Assigning..." : "Assign meter"}

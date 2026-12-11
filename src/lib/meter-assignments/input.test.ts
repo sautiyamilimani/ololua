@@ -5,7 +5,7 @@ import {
   parseUpdateMeterAssignmentLocationInput,
 } from "./input";
 
-test("meter assignment input accepts and normalizes its optional location", () => {
+test("meter assignment input requires and normalizes its location", () => {
   assert.deepEqual(
     parseAssignMeterInput({
       meterId: "550e8400-e29b-41d4-a716-446655440000",
@@ -26,7 +26,11 @@ test("meter assignment input rejects invalid locations and unknown fields", () =
     accountId: "550e8400-e29b-41d4-a716-446655440001",
   };
 
-  assert.equal(parseAssignMeterInput(valid)?.locationDescription, null);
+  assert.equal(parseAssignMeterInput(valid), null);
+  assert.equal(
+    parseAssignMeterInput({ ...valid, locationDescription: null }),
+    null,
+  );
   assert.equal(
     parseAssignMeterInput({ ...valid, propertyAddress: "Plot 12" }),
     null,

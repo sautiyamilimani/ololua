@@ -7,7 +7,10 @@ import {
   SESSION_COOKIE_NAME,
   setSessionCookie,
 } from "@/lib/auth/session-token";
-import { readDarajaSandboxConfig } from "@/lib/payments/daraja";
+import {
+  getDarajaConfigIssues,
+  readDarajaConfig,
+} from "@/lib/payments/daraja";
 import { checkStkPushStatus } from "@/lib/payments/stk-push";
 
 const UUID_PATTERN =
@@ -41,17 +44,18 @@ export async function POST(
       return errorResponse(401, "UNAUTHENTICATED", "Sign in to continue.");
     }
 
+    const darajaEnvironment = {
+      CONSUMER_KEY: process.env.CONSUMER_KEY,
+      CONSUMER_SECRET: process.env.CONSUMER_SECRET,
+      PASSKEY: process.env.PASSKEY,
+      SHORT_CODE: process.env.SHORT_CODE,
+      CALLBACK_URL: process.env.CALLBACK_URL,
+    };
     const result = await checkStkPushStatus(
       sessionToken,
       invoiceId,
       paymentId,
-      readDarajaSandboxConfig({
-        CONSUMER_KEY: process.env.CONSUMER_KEY,
-        CONSUMER_SECRET: process.env.CONSUMER_SECRET,
-        PASSKEY: process.env.PASSKEY,
-        SHORT_CODE: process.env.SHORT_CODE,
-        CALLBACK_URL: process.env.CALLBACK_URL,
-      }),
+      readDarajaConfig(darajaEnvironment),
     );
     if (result.kind === "unauthenticated") {
       return errorResponse(401, "UNAUTHENTICATED", "Sign in to continue.");
@@ -67,10 +71,14 @@ export async function POST(
       return errorResponse(404, "NOT_FOUND", "The payment was not found.");
     }
     if (result.kind === "provider-unavailable") {
+      const issues = getDarajaConfigIssues(darajaEnvironment);
+      console.error(
+        `[invoices.stk-push.check] M-Pesa configuration unavailable: ${issues.join("; ") || "unknown configuration issue"}.`,
+      );
       return errorResponse(
         503,
         "PAYMENT_PROVIDER_UNAVAILABLE",
-        "M-Pesa sandbox configuration is unavailable.",
+        "M-Pesa configuration is unavailable.",
       );
     }
     if (result.kind === "provider-ambiguous") {
@@ -97,8 +105,6 @@ export async function POST(
     const paymentStatus =
       result.kind === "provider-failed"
         ? "FAILED"
-        : result.kind === "provider-completed"
-          ? "COMPLETED"
         : result.kind === "already-terminal"
           ? result.status
           : "PENDING";

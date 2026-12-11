@@ -10,7 +10,10 @@ import {
 } from "@/lib/auth/session-token";
 import { initiateStkPush } from "@/lib/payments/stk-push";
 import { parseStkPushInput } from "@/lib/payments/stk-push-input";
-import { readDarajaSandboxConfig } from "@/lib/payments/daraja";
+import {
+  getDarajaConfigIssues,
+  readDarajaConfig,
+} from "@/lib/payments/daraja";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -76,18 +79,19 @@ export async function POST(
       return errorResponse(401, "UNAUTHENTICATED", "Sign in to continue.");
     }
 
+    const darajaEnvironment = {
+      CONSUMER_KEY: process.env.CONSUMER_KEY,
+      CONSUMER_SECRET: process.env.CONSUMER_SECRET,
+      PASSKEY: process.env.PASSKEY,
+      SHORT_CODE: process.env.SHORT_CODE,
+      CALLBACK_URL: process.env.CALLBACK_URL,
+    };
     const result = await initiateStkPush(
       sessionToken,
       invoiceId,
       idempotencyKey,
       input,
-      readDarajaSandboxConfig({
-        CONSUMER_KEY: process.env.CONSUMER_KEY,
-        CONSUMER_SECRET: process.env.CONSUMER_SECRET,
-        PASSKEY: process.env.PASSKEY,
-        SHORT_CODE: process.env.SHORT_CODE,
-        CALLBACK_URL: process.env.CALLBACK_URL,
-      }),
+      readDarajaConfig(darajaEnvironment),
     );
     if (result.kind === "unauthenticated") {
       return errorResponse(401, "UNAUTHENTICATED", "Sign in to continue.");
@@ -131,10 +135,14 @@ export async function POST(
       );
     }
     if (result.kind === "provider-unavailable") {
+      const issues = getDarajaConfigIssues(darajaEnvironment);
+      console.error(
+        `[invoices.stk-push.create] M-Pesa configuration unavailable: ${issues.join("; ") || "unknown configuration issue"}.`,
+      );
       return errorResponse(
         503,
         "PAYMENT_PROVIDER_UNAVAILABLE",
-        "M-Pesa sandbox configuration is unavailable.",
+        "M-Pesa configuration is unavailable. Check server logs for safe field diagnostics.",
       );
     }
     if (result.kind === "provider-rejected") {

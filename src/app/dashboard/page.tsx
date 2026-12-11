@@ -11,7 +11,11 @@ import {
 } from "@/lib/db/schema";
 import { getActiveSession } from "@/lib/auth/session";
 import { getDashboardShellNavigation } from "@/lib/auth/dashboard-navigation";
+import { AdminDashboardOverview } from "@/components/dashboard/admin-dashboard-overview";
 import { MaterialIcon, type MaterialIconName } from "@/components/ui/material-icon";
+import { getAdminDashboardSummary } from "@/lib/dashboard/overview";
+import { listInvoiceRegister } from "@/lib/meter-billings/query";
+import { listMeterReadings } from "@/lib/meter-readings/query";
 import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
@@ -218,6 +222,24 @@ export default async function DashboardPage() {
     );
   }
 
+  const adminOverview =
+    navigation.bottomNavVariant === "admin"
+      ? await Promise.all([
+          getAdminDashboardSummary(),
+          listInvoiceRegister({ limit: 100 }),
+          listMeterReadings({ limit: 5 }),
+        ])
+      : null;
+  const openInvoices =
+    adminOverview?.[1]
+      .filter(
+        (invoice) =>
+          invoice.status === "UNPAID" ||
+          invoice.status === "PARTIALLY_PAID" ||
+          invoice.status === "OVERDUE",
+      )
+      .slice(0, 5) ?? [];
+
   return (
     <section aria-labelledby="dashboard-title" className="mx-auto w-full max-w-7xl space-y-5">
       <header className="px-1">
@@ -228,6 +250,18 @@ export default async function DashboardPage() {
           Dashboard
         </h1>
       </header>
+      {adminOverview && (
+        <AdminDashboardOverview
+          invoices={openInvoices}
+          readings={adminOverview[2]}
+          summary={adminOverview[0]}
+        />
+      )}
+      {navigation.bottomNavVariant === "admin" && (
+        <h2 className="px-1 text-lg font-extrabold text-[var(--ink)]">
+          Workspaces
+        </h2>
+      )}
       <div
         aria-label="Available workspaces"
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"

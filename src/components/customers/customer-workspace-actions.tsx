@@ -131,7 +131,22 @@ export function CustomerWorkspaceMenu({
   }, [open]);
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div className="relative flex items-center gap-2" ref={menuRef}>
+      {canManage && (
+        <button
+          className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent("customer-workspace-action", {
+                detail: "edit",
+              }),
+            )
+          }
+          type="button"
+        >
+          Edit profile
+        </button>
+      )}
       <button
         aria-expanded={open}
         aria-label="Customer actions"
@@ -139,12 +154,10 @@ export function CustomerWorkspaceMenu({
         onClick={() => setOpen((current) => !current)}
         type="button"
       >
-        <span aria-hidden="true" className="pb-1 text-2xl leading-none">
-          ⋮
-        </span>
+        <span aria-hidden="true" className="pb-1 text-2xl leading-none">⋮</span>
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-2 w-[min(18rem,calc(100vw-3rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+        <div className="absolute right-0 top-full z-20 mt-2 w-[min(18rem,calc(100vw-3rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
           <div className="divide-y divide-slate-100">
             <button
               className="min-h-11 w-full text-left text-sm font-semibold text-slate-800"
@@ -160,22 +173,6 @@ export function CustomerWorkspaceMenu({
             >
               More information
             </button>
-            {canManage && (
-              <button
-                className="min-h-11 w-full text-left text-sm font-semibold text-slate-800"
-                onClick={() => {
-                  window.dispatchEvent(
-                    new CustomEvent("customer-workspace-action", {
-                      detail: "edit",
-                    }),
-                  );
-                  setOpen(false);
-                }}
-                type="button"
-              >
-                Edit customer
-              </button>
-            )}
           </div>
           {canManage && (
             <div className="mt-3 border-t border-red-100 pt-3">

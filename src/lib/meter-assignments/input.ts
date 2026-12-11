@@ -1,7 +1,7 @@
 export type AssignMeterInput = {
   meterId: string;
   accountId: string;
-  locationDescription: string | null;
+  locationDescription: string;
 };
 
 export type UpdateMeterAssignmentLocationInput = {
@@ -44,7 +44,9 @@ export function parseAssignMeterInput(value: unknown): AssignMeterInput | null {
   const locationDescription = parseLocationDescription(
     record.locationDescription,
   );
-  if (locationDescription === undefined) return null;
+  if (locationDescription === null || locationDescription === undefined) {
+    return null;
+  }
 
   return {
     meterId: record.meterId,

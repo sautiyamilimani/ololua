@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { readJsonBody } from "@/lib/auth/request";
-import { readDarajaSandboxConfig } from "@/lib/payments/daraja";
+import { readDarajaConfig } from "@/lib/payments/daraja";
 import { queryDarajaStkPush } from "@/lib/payments/daraja";
 import { processReceiptVerificationCallback } from "@/lib/payments/receipt-verification";
+import {
+  getDarajaCallbackSourceIp,
+  parseDarajaCallbackAllowedIps,
+} from "@/lib/payments/daraja-callback-ip";
 
 function response(status: number): NextResponse {
   return NextResponse.json(
@@ -24,6 +28,16 @@ function logUnexpectedFailure(error: unknown): void {
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
+    const allowedIps = parseDarajaCallbackAllowedIps(
+      process.env.DARAJA_CALLBACK_ALLOWED_IPS,
+    );
+    if (!allowedIps) {
+      console.error("[payments.transaction-status.result] Callback IP allowlist is missing or invalid.");
+      return response(503);
+    }
+    const sourceIp = getDarajaCallbackSourceIp(request);
+    if (!sourceIp || !allowedIps.has(sourceIp)) return response(403);
+
     if (
       request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !==
       "application/json"
@@ -41,7 +55,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       checkId,
       token,
       body.value,
-      readDarajaSandboxConfig({
+      readDarajaConfig({
         CONSUMER_KEY: process.env.CONSUMER_KEY,
         CONSUMER_SECRET: process.env.CONSUMER_SECRET,
         PASSKEY: process.env.PASSKEY,

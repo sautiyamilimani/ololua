@@ -94,7 +94,10 @@ export function parseCreateCustomerMeterAccountInput(
     record.meterId === undefined || record.meterId === null
       ? null
       : record.meterId;
-  if (locationDescription !== null && meterId === null) {
+  if (
+    (locationDescription !== null && meterId === null) ||
+    (meterId !== null && locationDescription === null)
+  ) {
     return null;
   }
 

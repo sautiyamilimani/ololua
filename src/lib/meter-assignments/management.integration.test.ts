@@ -171,7 +171,12 @@ test("meter assignment starts at zero, prevents duplicate active assignment, and
     newValues: { locationDescription: "Beside the main gate" },
   });
 
-  const duplicate = await assignMeter(fixture.token, fixture.meterId, fixture.accountId);
+  const duplicate = await assignMeter(
+    fixture.token,
+    fixture.meterId,
+    fixture.accountId,
+    "Near the pump shed",
+  );
   assert.deepEqual(duplicate, { kind: "meter-already-assigned" });
 
   const removed = await removeMeterAssignment(
@@ -193,7 +198,7 @@ test("meter assignment starts at zero, prevents duplicate active assignment, and
     fixture.token,
     fixture.meterId,
     fixture.accountId,
-    null,
+    "Beside the main gate",
   );
   assert.equal(reassigned.kind, "success");
   if (reassigned.kind === "success") fixtureIds.assignments.add(reassigned.assignmentId);

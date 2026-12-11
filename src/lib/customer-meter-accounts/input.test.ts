@@ -54,6 +54,13 @@ test("customer meter account input rejects unknown fields and invalid values", (
   assert.equal(
     parseCreateCustomerMeterAccountInput({
       ...valid,
+      meterId: "550e8400-e29b-41d4-a716-446655440002",
+    }),
+    null,
+  );
+  assert.equal(
+    parseCreateCustomerMeterAccountInput({
+      ...valid,
       propertyAddress: "Plot 12",
     }),
     null,

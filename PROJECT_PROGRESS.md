@@ -6060,3 +6060,263 @@ the user approves that persistent database change.
 
 Recommended next task: restore an authenticated invoice browser session, then
 complete the 768px and 1440px checks and assess the hydration warning.
+
+## Admin dashboard visual refresh
+
+- Current approved stage remains Stage 4 - Frontend. The user approved the
+  admin dashboard refresh and confirmed these live summary cards:
+  active customers, current Nairobi calendar-month consumption, outstanding
+  invoice balance, and meters available for assignment.
+- Admins now see those summaries, up to five recent open invoices, and five
+  recent meter readings before the existing workspace links. Non-admin staff
+  and customer dashboards retain their previous workspace/portal views.
+- In the overview tables, customer and meter-location text is emphasized,
+  invoice balance due remains prominent, and secondary totals and invoice
+  amounts are muted. Meter readings are immediately visible in both the
+  dashboard preview and the meter-reading page; invoice amounts there are
+  subdued.
+- No payment actions were added to the dashboard. Invoice and reading links
+  route to their existing searchable pages.
+- Files changed: `src/app/dashboard/page.tsx`,
+  `src/app/dashboard/meter-readings/page.tsx`,
+  `src/components/dashboard/admin-dashboard-overview.tsx`, and
+  `src/lib/dashboard/overview.ts`.
+- Preserved the existing uncommitted `next.config.ts` change; it was not part
+  of this task.
+- Visual verification used the authenticated local development app:
+  - `/dashboard`: screenshots captured and inspected at 360x1100, 390x1100,
+    768x1000, and 1440x1000. The mobile/tablet card layout and desktop tables
+    displayed; customer/location, due balance, and meter readings were visible.
+  - `/dashboard/meter-readings`: screenshots captured and inspected at
+    360x1000, 390x1000, 768x1000, and 1440x1000. The mobile reading summary was
+    checked both collapsed and expanded at 360px; the desktop table showed the
+    reading emphasized and invoice amount subdued.
+  - The dashboard invoice View link was followed to the filtered invoice page
+    and the matching invoice was visible. No page-level horizontal overflow
+    was observed. Development data contained rows, so dashboard empty states
+    were not exercised.
+- Verification results:
+  - Targeted `npx eslint` for the four changed TypeScript/TSX files: passed.
+  - `git diff --check`: passed; Git emitted only LF-to-CRLF conversion
+    warnings for existing working-copy line endings.
+  - `npx tsc --noEmit`: blocked by four existing M-Pesa receipt-check typing
+    errors in `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/receipt-check/route.ts`
+    and `src/lib/payments/receipt-verification.ts`; no new dashboard errors
+    were reported.
+  - `npm run build`: blocked by the existing `cacheComponents` setting in the
+    modified `next.config.ts`, which conflicts with the `runtime = "nodejs"`
+    export in `src/app/api/cron/mpesa-reconciliation/route.ts`. Neither file
+    was changed for this task.
+
+**Status:** Dashboard UI work and required responsive screenshot checks are
+complete. Full-project type-check/build remain blocked by the unrelated issues
+listed above.
+
+Recommended next task: review the existing Next.js build configuration/runtime
+conflict and agree on a safe resolution without overwriting the user's
+uncommitted `next.config.ts` change.
+
+## Live Daraja STK settlement and diagnostics
+
+**Current approved stage: Stage 4 - Frontend. Status: implementation and
+responsive verification complete; live Daraja configuration still needs a
+valid production shortcode.**
+
+- Daraja STK Push and STK Query use production endpoints. Safe configuration
+  diagnostics identify only missing setting names or invalid formats; they do
+  not log credential values.
+- Callback requests enforce the configured Safaricom source-IP allowlist.
+  Successful payment settlement still requires a callback receipt. A
+  STK-Query-confirmed completion remains pending until that callback arrives;
+  a query-confirmed failure is retryable.
+- The staff-initiated STK Query endpoint and its loading state remain available
+  without Transaction Status initiator credentials. Scheduled reconciliation
+  remains disabled.
+- `DARAJA_CALLBACK_ALLOWED_IPS` was added to the ignored local `.env.local`
+  configuration. The previous validator incorrectly required 5-6 digits. The
+  user's local `SHORT_CODE` was safely confirmed to contain seven digits; the
+  validator now accepts 5-7 numeric digits and has a test covering
+  seven-digit acceptance. No credential values or IP entries are copied here.
+- The invoice control now exposes status checking as soon as a newly accepted
+  prompt is locally known to be pending, without waiting for server-rendered
+  invoice props to refresh.
+- Controlled browser tests used mocked API responses: request-loading,
+  accepted-prompt, status-query loading, query-completed-awaiting-callback,
+  and query-failure states were exercised. The callback-wait state kept the
+  invoice balance unpaid. No live payment test was intentionally performed.
+- Responsive screenshot evidence was captured from
+  `https://ed18-102-210-25-18.ngrok-free.app/dashboard/invoices` at 360x800,
+  390x844, 768x1000, and 1440x1000. After layout settled, document width
+  matched each viewport. The desktop invoice table retains its own horizontal
+  scroller; the page itself had no horizontal overflow.
+- Files changed for this work include `.env.example`,
+  `docs/api/mpesa-stk-push.md`, `src/app/api/invoices/[invoiceId]/stk-push/`,
+  `src/app/payments/callback/route.ts`,
+  `src/app/payments/transaction-status/`,
+  `src/components/meter-billings/invoice-stk-push-control.tsx`,
+  `src/lib/payments/daraja.ts`, `src/lib/payments/daraja.test.ts`,
+  `src/lib/payments/daraja-callback-ip.ts`,
+  `src/lib/payments/stk-push.ts`,
+  `src/lib/payments/stk-push-callback.ts`, and their focused tests. The
+  scheduled reconciliation route and its `vercel.json` schedule were removed.
+- Verification results:
+  - `npm run test:payments`: passed, 17 tests.
+  - `npm run test:payments:db`: passed, 11 tests against the loopback
+    development database.
+  - Targeted ESLint for the M-Pesa implementation files: passed.
+  - `npx tsc --noEmit`: passed.
+  - `git diff --check`: passed; only existing LF-to-CRLF working-copy
+    warnings were emitted.
+  - `npm run build` was not run while the shared development server was active
+    for browser verification.
+
+**Next step:** Confirm the seven-digit `SHORT_CODE` is the production PayBill
+shortcode issued for this Daraja app, configure the production environment
+variables and callback allowlist in the target deployment, and request approval
+before any live payment test.
+
+## Customer details screen refresh
+
+- Current approved stage remains Stage 4 - Frontend. The customer details page
+  was reorganized to follow the supplied HTML reference while keeping the
+  existing API-backed customer, meter, account lifecycle, and removal behavior.
+- The page now presents a customer profile summary with direct Edit profile
+  access, phone/email verification and active-account details, title-case
+  service-account tabs, the first account expanded by default, latest meter
+  reading (or initial reading when none exists), and a distinct close-account
+  section.
+- Location editing remains beside the displayed meter location. The location
+  editor was rechecked after an earlier label-based automation assertion
+  matched hidden duplicate labels: clicking Edit location opens the visible
+  `meterLocation-*` input, and Cancel closes it without saving.
+- No save, meter assignment, removal, suspension, or account-close mutation
+  was submitted during visual verification. Demo-only behavior from the HTML
+  reference was not copied.
+- Files changed: `src/app/dashboard/accounts/customers/[customerId]/page.tsx`,
+  `src/components/customers/customer-workspace-actions.tsx`,
+  `src/components/customers/service-account-tabs.tsx`,
+  `src/components/meters/service-account-meter-control.tsx`, and
+  `src/components/customers/customer-meter-account-lifecycle-control.tsx`.
+- Visual verification used the authenticated local page
+  `http://localhost:3000/dashboard/accounts/customers/49ac7f56-0b93-48cd-b1d8-42569c855ebb`:
+  - Top view screenshots were captured at 360x1100, 390x1100, 768x1000, and
+    1440x1100; lower service-account controls were inspected at mobile and
+    desktop widths.
+  - At 360px, the location-edit form was visibly open in a screenshot and
+    closed with Cancel. The account detail, meter assignment, assignment
+    form, suspension, and close-account sections were inspected below the
+    profile.
+  - Existing interaction checks covered Edit profile, account tabs and empty
+    states, assigning another meter (submit disabled before meter selection),
+    More information, account collapse/re-expand, suspend/close confirmation
+    cancellation, and meter-removal reason cancellation. No mutation was
+    committed.
+  - At 360px, `document.documentElement.scrollWidth` equaled
+    `clientWidth` (345 CSS px after the browser scrollbar); at 390px, both
+    were 375 CSS px; at 768px, both were 753 CSS px; at 1440px, both were
+    1425 CSS px. No horizontal overflow was observed.
+- Verification results:
+  - Targeted `npx eslint` for the five changed TSX files: passed.
+  - `git diff --check`: passed; Git emitted only LF-to-CRLF conversion
+    warnings for existing working-copy line endings.
+  - `npx tsc --noEmit`: blocked by four existing M-Pesa receipt-check typing
+    errors in `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/receipt-check/route.ts`
+    and `src/lib/payments/receipt-verification.ts`; no customer-details errors
+    were reported.
+  - `npm run build`: blocked by the existing `cacheComponents` setting in the
+    modified `next.config.ts`, which conflicts with the `runtime = "nodejs"`
+    export in `src/app/api/cron/mpesa-reconciliation/route.ts`. Neither file
+    was changed for this task.
+
+**Status:** Customer details UI refresh and responsive screenshot checks are
+complete. Full-project type-check/build remain blocked by the unrelated issues
+listed above.
+
+## Customer activation and meter-assignment UX
+
+- Current approved stage remains Stage 4 - Frontend. The customer-create
+  invitation checkbox now defaults to checked when staff who can invite enter
+  a valid email address. Staff may uncheck it; changing one valid address to
+  another preserves that choice, while removing and re-entering an address
+  enables the default again. No customer was created and no invitation was
+  issued during verification.
+- On the customer details Domestic Water tab, the only active service variant
+  is displayed as a fixed value instead of a dropdown. The server-rendered
+  panel uses this only when exactly one domestic variant is available; other
+  categories and the standalone account form retain variant selection.
+- New meter assignments now require a selected meter, a service account
+  identifying its customer, and a non-empty meter location. This is enforced
+  in both meter assignment UIs and their request parsers. Creating an account
+  without an initial meter remains supported; if an initial meter is selected,
+  its location is required. Existing location-edit semantics are unchanged.
+- Updated the meter-assignment and customer-meter-account API contracts to
+  describe the required location. The existing assignment location column
+  remains nullable for historical data; no schema migration was made.
+- Files changed for this task:
+  - `src/components/customers/customer-form.tsx`
+  - `src/components/customers/customer-meter-account-form.tsx`
+  - `src/app/dashboard/accounts/customers/[customerId]/page.tsx`
+  - `src/components/meters/service-account-meter-control.tsx`
+  - `src/components/meters/meter-assignment-control.tsx`
+  - `src/lib/customer-meter-accounts/input.ts` and
+    `src/lib/customer-meter-accounts/input.test.ts`
+  - `src/lib/meter-assignments/input.ts`,
+    `src/lib/meter-assignments/input.test.ts`,
+    `src/lib/meter-assignments/management.ts`, and
+    `src/lib/meter-assignments/management.integration.test.ts`
+  - `docs/api/customer-meter-accounts.md` and
+    `docs/api/meter-assignments.md`
+- Visual verification used the authenticated local app:
+  - `/dashboard/accounts/customers/new`: screenshots captured and inspected at
+    360x1100, 390x1100, 768x1000, and 1440x1100. A valid test email enabled
+    and checked the activation option. Unchecking stayed off when changing
+    between valid addresses; clearing and re-entering an address checked it
+    by default. The create action was not submitted.
+  - `/dashboard/accounts/customers/847591b9-07d8-4534-a354-875181802813`:
+    screenshots captured at 360x1100, 390x1100, 768x1000, and 1440x1100.
+    Domestic Water showed a fixed service-variant value and no variant
+    dropdown. Selecting an initial meter made location required; form validity
+    was false without a location and true with one. The account was not
+    created.
+  - `/dashboard/accounts/customers/49ac7f56-0b93-48cd-b1d8-42569c855ebb`:
+    with an available meter selected, the location field was required and
+    Assign meter stayed disabled until the location was entered. Clearing it
+    disabled the action again. The form was not submitted.
+  - `/dashboard/meters/9370d92e-008b-4164-9f5f-f4312f801989`: with a
+    customer service account selected, screenshots captured at 360x1100,
+    390x1100, 768x1000, and 1440x1100. The assignment control showed the
+    required location, kept submission disabled while it was blank, enabled
+    it when entered, and disabled it again when cleared. The meter was not
+    assigned.
+  - No horizontal overflow was observed at the tested widths. At 360px the
+    document width matched the 345px content width; at 390px, 768px, and
+    1440px the document and content widths also matched after scrollbar
+    allocation.
+  - A separate local customer fixture with malformed date data raised an
+    existing `RangeError: Invalid time value` on its details route. It was
+    not modified; a valid customer with no Domestic Water account was used
+    for this verification.
+- Verification results:
+  - `npm run test:meter-assignments`: passed, 5 tests.
+  - `npm run test:customer-meter-accounts`: passed, 4 tests.
+  - Targeted `npx eslint --no-cache` for the changed customer, meter, and
+    validation files: passed.
+  - `git diff --check`: passed; only existing LF-to-CRLF working-copy
+    warnings were emitted.
+  - `npx tsc --noEmit`: blocked by the four existing M-Pesa receipt-check
+    typing errors in `src/app/api/invoices/[invoiceId]/stk-push/[paymentId]/receipt-check/route.ts`
+    and `src/lib/payments/receipt-verification.ts`; no new errors from this
+    task were reported.
+  - `npm run build`: blocked before compilation by the existing
+    `cacheComponents` setting in the user-modified `next.config.ts`, which
+    conflicts with `runtime = "nodejs"` in
+    `src/app/api/cron/mpesa-reconciliation/route.ts`. The config and route
+    were not changed.
+
+**Status:** Customer activation defaults, Domestic Water variant display, and
+required assignment fields are implemented and visually checked. No customer,
+invitation, account, or meter assignment was created.
+
+Recommended next task: review the existing Next.js build configuration/runtime
+conflict and agree on a safe resolution without overwriting the user's
+uncommitted `next.config.ts` change.
