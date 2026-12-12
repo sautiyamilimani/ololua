@@ -6116,6 +6116,108 @@ Recommended next task: review the existing Next.js build configuration/runtime
 conflict and agree on a safe resolution without overwriting the user's
 uncommitted `next.config.ts` change.
 
+## Production invoice render failure diagnosis
+
+- On 2026-12-11, the user shared Vercel runtime logs for the production
+  invoice-page failure. The underlying PostgreSQL error is that
+  `customer_meter_payments.requested_billing_id` does not exist. This is the
+  cause of React error 441 on the authenticated invoice page; it is not a
+  client-side hydration mismatch.
+- The invoice query conditionally reads this column for staff authorized to
+  record payments in `src/lib/meter-billings/query.ts`. Migration
+  `drizzle/0037_rich_leo.sql` adds the nullable column and its same-account
+  composite foreign key.
+- The user reports that production migrations were applied through the latest
+  migration, but the live Vercel runtime error proves its connected database
+  does not expose this column. The production database URL/target and migration
+  state have not been independently inspected.
+- The user ran the read-only catalog query and confirmed `current_database()`
+  is `neondb`, `current_schema()` is `public`, and
+  `has_requested_billing_id` is `false`.
+- The user also reports that
+  `SELECT id, created_at FROM drizzle.__drizzle_migrations ...` returned zero
+  rows. This conflicts with the report that production migrations are current.
+  Do not run `npm run db:migrate`: with an empty journal it may replay the full
+  migration history against existing production tables.
+- A second read-only schema check from the same database reports that
+  `customer_meter_payment_status_checks` is also absent, while the
+  `customer_meter_billings (id, customer_meter_account_id)` unique key required
+  by migration `0037` exists. This confirms invoice/STK schema drift beyond a
+  single missing column. Migration `0038` creates the missing status-check
+  table. Other production schema/migration differences remain unverified.
+- The user has now confirmed this is the exact Neon branch configured by
+  Vercel's production `DATABASE_URL`. A further read-only query returned
+  `database_name = neondb`, `current_schema = public`, no
+  `requested_billing_id` column, and no payment status-check table. The query
+  confirmed the migration journal relation exists but did not report its row
+  count.
+- A follow-up read-only query confirmed
+  `drizzle.__drizzle_migrations` contains zero rows (`applied_migrations = 0`,
+  `latest_migration_at = NULL`). The production migration baseline is
+  therefore unverified. Do not run the standard migration runner until the
+  existing production schema has been compared with the full migration history.
+- The user provided a read-only inventory of 36 public tables from the
+  confirmed Vercel database. Comparing it with the current local Drizzle schema
+  (37 `pgTable` definitions) shows `customer_meter_payment_status_checks` is
+  the missing table; the inventory also independently confirms
+  `requested_billing_id` is missing. This table/column check does not verify
+  all constraints or whether the later customer-email nullability migration
+  `0039` is present.
+- A further read-only query shows `customers.email` is still `NOT NULL`, so
+  migration `0039_nosy_nextwave.sql` is not reflected in the live schema.
+  The required unique index on
+  `customer_meter_billings (id, customer_meter_account_id)` does exist, which
+  satisfies the referenced unique-key prerequisite for migration `0037`.
+  This still does not establish that migrations `0000`-`0036` fully match
+  production.
+- The user has created a new Neon test branch to use for database repair. Its
+  read-only inventory reports the same 36 public tables and existing
+  `drizzle.__drizzle_migrations` relation as its parent, confirming the branch
+  inherited the existing schema and empty migration journal. It is not a clean
+  target for replaying the complete migration history. No migration has been
+  run on it.
+- The user requested deleting all existing tables and recreating/seeding the
+  hosted test database. No destructive operation, migration, or seed was run.
+  Safer route: create a genuinely empty Neon project/database (not a branch of
+  the existing database), then apply the reviewed migrations. The current
+  `src/lib/db/seed.ts` explicitly disables SSL, so it is loopback-oriented and
+  must be made Neon-compatible before using it against a hosted test database.
+- The user reports they manually ran `DROP SCHEMA public CASCADE; CREATE SCHEMA
+  public;` on the original Neon branch used by Vercel. They state the deployment
+  is still test-only. The user later reports 37 tables were recreated and ran
+  manual reference-data SQL; the migration journal row count has not been
+  supplied.
+- The manual SQL also inserts an active KES 50.00 tariff effective
+  2026-12-01 and grants `customers.read`/`meters.read` to `director`, which
+  differ from the current canonical development seed and prior tariff
+  handoff. The user cancelled clarification; treat the tariff as test-only and
+  not approved for real billing, and do not assume the additional grants were
+  intended.
+- The user wants to bootstrap the first superadmin next. No bootstrap was run.
+  The loopback-only bootstrap command cannot target Neon; the existing remote
+  command is explicitly production-guarded and requires a host match, HTTPS
+  `APP_ORIGIN`, and the encryption key. Confirm the appropriate remote bootstrap
+  path before using a production-confirmation flag on this test deployment.
+- The user has now identified the database as Vercel Production and requested
+  seeding/bootstrap. No database operation was run by the assistant. Do not use
+  `npm run db:seed` on this target: it creates development sample data and
+  forces SSL off. Use the explicitly guarded remote bootstrap path only after
+  confirming the migration journal and reviewing the active tariff and
+  Director read grants inserted by the user's manual SQL.
+- The user reports the guarded production bootstrap refused before writing
+  because `--expected-db-host` did not exactly match the hostname in
+  `DATABASE_URL` (or the URL was loopback). No bootstrap write occurred. Next,
+  compare the hostname printed from the local dotenv URL with the Host field
+  for the intended Neon branch; do not print or share the full URL.
+- The user-confirmed zero-table state was checked before migrations. No
+  production database was accessed or changed by the assistant. The development
+  seed script still forces SSL off and must be corrected before Neon seeding.
+- No production database was accessed or changed, and no migration was run.
+- **Next task:** continue read-only comparison of the production schema with
+  migrations `0037`-`0039`, then reconcile the empty journal against the full
+  migration history. Require explicit user approval before any production
+  change.
+
 ## Live Daraja STK settlement and diagnostics
 
 **Current approved stage: Stage 4 - Frontend. Status: implementation and
