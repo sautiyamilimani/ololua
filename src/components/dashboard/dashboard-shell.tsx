@@ -82,9 +82,12 @@ export function DashboardShell({
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
   const pageTitle = getDashboardPageTitle(pathname, bottomNavVariant);
 
   async function signOut(): Promise<void> {
+    if (signingOut) return;
+    setSigningOut(true);
     try {
       await fetch("/api/auth/session", {
         method: "DELETE",
@@ -356,12 +359,18 @@ export function DashboardShell({
             </span>
           </Link>
           <button
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--surface-container)] px-4 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-container-high)]"
+            aria-busy={signingOut}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--surface-container)] px-4 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-container-high)] disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={signingOut}
             onClick={() => void signOut()}
             type="button"
           >
-            <MaterialIcon name="logout" size={18} />
-            Sign out
+            <MaterialIcon
+              className={signingOut ? "animate-spin" : ""}
+              name={signingOut ? "refresh" : "logout"}
+              size={18}
+            />
+            {signingOut ? "Signing out..." : "Sign out"}
           </button>
         </div>
       </aside>
