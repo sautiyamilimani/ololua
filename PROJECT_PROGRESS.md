@@ -6457,3 +6457,102 @@ invitation, account, or meter assignment was created.
 Recommended next task: review the existing Next.js build configuration/runtime
 conflict and agree on a safe resolution without overwriting the user's
 uncommitted `next.config.ts` change.
+
+## Payment-level STK status check and prompt result UI
+
+- The pending M-Pesa status-check action is shown with eligible payment
+  records in payment history, not on invoice controls. It is shown only to
+  staff with `payments.record`; payments without a Daraja reference remain
+  disabled with an explanation. The existing invoice/payment-bound status
+  endpoint is unchanged.
+- The STK prompt dialog now keeps the pending state concise, with a prominent
+  animated wave above `Prompt sent to customer's phone.` Callback completion,
+  failure, and reversal display a large animated result mark and short status
+  text. The success and failure SVGs have explicit dimensions. Reduced-motion
+  preference is respected.
+- Updated the payment-history query and page, invoice prompt component and
+  invoice-page call site, and the M-Pesa STK API documentation. The temporary
+  local test route was removed after verification.
+- UI verification used `http://localhost:3000/ui-test-payment-flow` with
+  mocked `/api/**` responses only. No live STK prompt, Daraja status request,
+  or payment action was made.
+- Screenshot evidence was captured at 360x900, 390x900, 768x1000, and
+  1440x1100. The prompt-sent modal and animated wave were checked at every
+  width. At 390px, the success tick, failure X, status-check loading state,
+  provider-pending result, unavailable-status error, and disabled
+  no-Daraja-reference state were also exercised. The callback result screenshots
+  show the large mark and concise outcome. No horizontal overflow was observed;
+  document width matched each tested viewport.
+- The local Next.js development indicator appeared in some screenshots and
+  can overlap transient notifications. This is dev tooling, not part of the
+  production UI. A stale notification from sequential test states was
+  dismissed before capturing the isolated error state.
+- Verification results:
+  - Targeted `npx eslint --no-cache` for the changed payment UI, invoice pages,
+    and history query: passed.
+  - `npx tsc --noEmit`: passed.
+  - `git diff --check`: passed.
+  - No production build or database operation was run.
+
+**Status:** Payment-level status checks and concise prompt/callback feedback
+are implemented and locally verified with mocked responses only. No real
+payment was initiated or queried.
+
+Recommended next task: review the payment-history status-check flow and prompt
+result UI, then decide separately whether to commit and deploy these changes.
+
+## Removing redundant STK prompt explanation
+
+- Removed the long explanatory paragraph from the invoice STK request dialog.
+  Removed its now-unused `aria-describedby` target as well; the dialog remains
+  labelled by its heading.
+- Visual verification used the actual invoice page at
+  `http://localhost:3000/dashboard/invoices`. Opened the STK request dialog
+  without submitting it. The removed copy was absent at 360x900, 390x900,
+  768x1000, and 1440x1100. Document width matched each viewport, with no
+  horizontal overflow.
+- `/api/**` requests were blocked during the browser check; no payment prompt
+  was sent. A source search confirmed the removed wording no longer appears
+  under `src/`.
+- Verification results:
+  - Targeted `npx eslint --no-cache src/components/meter-billings/invoice-stk-push-control.tsx`: passed.
+  - `npx tsc --noEmit`: passed.
+  - `git diff --check`: passed.
+  - No production build or database operation was run.
+
+**Status:** The unnecessary prompt explanation is removed and the affected
+dialog was visually checked at mobile, tablet, and desktop widths.
+
+Recommended next task: review the payment-history status-check flow and prompt
+result UI, then decide separately whether to commit and deploy these changes.
+
+## Defaulting STK amount to current balance
+
+- The invoice register supplies `outstandingAmount`, calculated as the adjusted
+  invoice total minus net payment allocations. The STK prompt already initialized
+  from this value on mount, but could retain a stale amount after the invoice
+  balance changed while the page remained open.
+- Updated the prompt dialog to refresh the amount from the current
+  `outstandingAmount` each time it opens. This keeps the default aligned with
+  the current balance rather than a previously rendered invoice amount or an
+  old value from the same component instance.
+- Verification used `http://localhost:3000/dashboard/invoices`. Changed the
+  amount field manually, canceled, and reopened the dialog; the amount reset to
+  the displayed KES 200.00 balance. At 360x900, 390x900, 768x1000, and
+  1440x1100, the default matched the balance and document width matched the
+  viewport. The local invoice list has no partially paid invoice, so the
+  differing-total/differing-balance case was not available as a live fixture.
+- No payment prompt was submitted. `/api/**` requests were blocked during the
+  browser check.
+- Verification results:
+  - `npx eslint --no-cache src/components/meter-billings/invoice-stk-push-control.tsx`: passed.
+  - `npx tsc --noEmit`: passed.
+  - `git diff --check`: passed.
+  - No production build or database operation was run.
+
+**Status:** The STK amount is reset from the current invoice balance whenever
+the request dialog opens and was visually checked at mobile, tablet, and
+desktop widths.
+
+Recommended next task: verify the default against a partially paid development
+invoice whose balance differs from its original invoice amount.

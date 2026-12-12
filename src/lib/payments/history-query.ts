@@ -35,6 +35,8 @@ export type PaymentHistoryItem = {
   status: string;
   paidAt: Date | null;
   externalReference: string | null;
+  requestedBillingId: string | null;
+  canQueryStkStatus: boolean;
 };
 
 type PaymentHistoryScope = {
@@ -131,6 +133,11 @@ export async function listPaymentHistory({
       status: customerMeterPayments.status,
       paidAt: customerMeterPayments.paidAt,
       externalReference: customerMeterPayments.externalReference,
+      requestedBillingId: customerMeterPayments.requestedBillingId,
+      canQueryStkStatus: sql<boolean>`(
+        ${customerMeterPayments.checkoutRequestId} IS NOT NULL
+        AND ${customerMeterPayments.merchantRequestId} IS NOT NULL
+      )`,
     })
     .from(customerMeterPayments)
     .innerJoin(

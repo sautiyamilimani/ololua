@@ -3,12 +3,14 @@ import Link from "next/link";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { StkPaymentStatusControl } from "@/components/payments/stk-payment-status-control";
 import {
   TableRowDetailsDialog,
   type TableRowDetail,
 } from "@/components/tables/table-row-details-dialog";
 import { MaterialIcon } from "@/components/ui/material-icon";
 import { getActiveSession } from "@/lib/auth/session";
+import { userHasPermission } from "@/lib/auth/permissions";
 import {
   isValidSessionToken,
   SESSION_COOKIE_NAME,
@@ -158,7 +160,25 @@ function getPaymentDetails(payment: PaymentHistoryItem): TableRowDetail[] {
   ];
 }
 
-function PaymentCard({ payment }: { payment: PaymentHistoryItem }) {
+function canRecheckStkStatus(
+  payment: PaymentHistoryItem,
+  hasPermission: boolean,
+): payment is PaymentHistoryItem & { requestedBillingId: string } {
+  return (
+    hasPermission &&
+    payment.status === "PENDING" &&
+    payment.paymentMethod === "mpesa" &&
+    payment.requestedBillingId !== null
+  );
+}
+
+function PaymentCard({
+  payment,
+  canCheckPaymentStatus,
+}: {
+  payment: PaymentHistoryItem;
+  canCheckPaymentStatus: boolean;
+}) {
   return (
     <article className="rounded-[18px] bg-[var(--surface-container-low)] p-4 shadow-[var(--shadow-soft)]">
       <header className="flex items-center justify-between gap-2">
@@ -206,6 +226,16 @@ function PaymentCard({ payment }: { payment: PaymentHistoryItem }) {
           ? `Paid ${formatPaidAt(payment.paidAt)}`
           : "Not paid yet"}
       </p>
+      {canRecheckStkStatus(payment, canCheckPaymentStatus) && (
+        <div className="mt-3 border-t border-[var(--line)] pt-3">
+          <StkPaymentStatusControl
+            canBeQueried={payment.canQueryStkStatus}
+            paymentId={payment.id}
+            receiptNumber={payment.receiptNumber}
+            requestedBillingId={payment.requestedBillingId}
+          />
+        </div>
+      )}
     </article>
   );
 }
@@ -287,6 +317,9 @@ export default async function PaymentsPage({
   if (!session) redirect("/sign-in");
 
   const isCustomer = session.user.accountType === "customer";
+  const canCheckPaymentStatus =
+    !isCustomer &&
+    (await userHasPermission(session.user.id, "payments.record"));
   if (!isCustomer && !session.canManageStaffAccounts) {
     return (
       <section className="app-card p-6">
@@ -445,7 +478,11 @@ export default async function PaymentsPage({
 
       <div className="space-y-3 lg:hidden">
         {payments.map((payment) => (
-          <PaymentCard key={payment.id} payment={payment} />
+          <PaymentCard
+            canCheckPaymentStatus={canCheckPaymentStatus}
+            key={payment.id}
+            payment={payment}
+          />
         ))}
       </div>
 
@@ -493,6 +530,16 @@ export default async function PaymentsPage({
                   </td>
                   <td className="px-4 py-4 align-top">
                     <PaymentStatusBadge status={payment.status} />
+                    {canRecheckStkStatus(payment, canCheckPaymentStatus) && (
+                      <div className="mt-2">
+                        <StkPaymentStatusControl
+                          canBeQueried={payment.canQueryStkStatus}
+                          paymentId={payment.id}
+                          receiptNumber={payment.receiptNumber}
+                          requestedBillingId={payment.requestedBillingId}
+                        />
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-4 text-center align-top">
                     <TableRowDetailsDialog

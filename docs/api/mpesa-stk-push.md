@@ -131,7 +131,9 @@ rules.
   payment `PENDING` until the callback with its receipt is processed.
 - Ambiguous results and provider timeouts leave the payment `PENDING`.
 - The UI shows a loading state during the request and a safe result or error
-  after Daraja responds. There is no scheduled query or automatic retry.
+  after Daraja responds. The recheck action is attached to the pending M-Pesa
+  payment in payment history; the invoice register does not offer a provider
+  status recheck. There is no scheduled query or automatic retry.
 
 ### Callback: `POST /payments/callback`
 

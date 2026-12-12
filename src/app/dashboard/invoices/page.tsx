@@ -287,7 +287,6 @@ function InvoiceCard({
               invoiceId={invoice.id}
               invoiceNumber={invoice.invoiceNumber}
               outstandingAmount={invoice.outstandingAmount}
-              stkPaymentCanBeQueried={invoice.stkPaymentCanBeQueried}
               stkPaymentFailureMessage={invoice.stkPaymentFailureMessage}
               stkPaymentId={invoice.stkPaymentId}
               stkPaymentStatus={invoice.stkPaymentStatus}
@@ -555,7 +554,6 @@ function InvoiceTable({
                         invoiceId={invoice.id}
                         invoiceNumber={invoice.invoiceNumber}
                         outstandingAmount={invoice.outstandingAmount}
-                        stkPaymentCanBeQueried={invoice.stkPaymentCanBeQueried}
                         stkPaymentFailureMessage={invoice.stkPaymentFailureMessage}
                         stkPaymentId={invoice.stkPaymentId}
                         stkPaymentStatus={invoice.stkPaymentStatus}

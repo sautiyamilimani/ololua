@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
-import { useNotifications } from "@/components/notifications/notification-provider";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { MaterialIcon } from "@/components/ui/material-icon";
 import { createIdempotencyKey } from "@/lib/payments/idempotency-key";
 import { parseStkPushInput } from "@/lib/payments/stk-push-input";
@@ -13,7 +12,6 @@ type InvoiceStkPushControlProps = {
   customerName: string;
   customerPhone: string | null | undefined;
   outstandingAmount: string;
-  stkPaymentCanBeQueried?: boolean;
   stkPaymentFailureMessage?: string | null;
   stkPaymentId?: string | null;
   stkPaymentStatus?: string | null;
@@ -27,12 +25,6 @@ type StkPushRequestResult = {
   amount: string;
   phoneNumber: string;
   outstandingAmount: string;
-};
-
-type StkPushStatusResult = {
-  status: "PENDING" | "COMPLETED" | "FAILED" | "REVERSED";
-  providerStatus: "COMPLETED" | "FAILED" | null;
-  failureMessage: string | null;
 };
 
 type StkAttemptProgress = {
@@ -93,28 +85,6 @@ function getApiError(value: unknown): { code: string; message: string } | null {
   return { code: value.error.code, message: value.error.message };
 }
 
-function getStkPushStatusResult(value: unknown): StkPushStatusResult | null {
-  if (!isRecord(value) || value.success !== true || !isRecord(value.data)) {
-    return null;
-  }
-  const { payment, providerStatus } = value.data;
-  const failureMessage = value.data.failureMessage;
-  if (
-    !isRecord(payment) ||
-    (payment.status !== "PENDING" &&
-      payment.status !== "COMPLETED" &&
-      payment.status !== "FAILED" &&
-      payment.status !== "REVERSED") ||
-    (providerStatus !== null &&
-      providerStatus !== "COMPLETED" &&
-      providerStatus !== "FAILED") ||
-    (failureMessage !== null && typeof failureMessage !== "string")
-  ) {
-    return null;
-  }
-  return { status: payment.status, providerStatus, failureMessage };
-}
-
 function getInitialAmount(outstandingAmount: string): string {
   const match = /^(\d+)\.(\d{2})$/u.exec(outstandingAmount);
   return match?.[2] === "00" ? match[1] : outstandingAmount;
@@ -133,12 +103,85 @@ function formatKes(value: string): string {
   }).format(amount);
 }
 
-function StkWaveIndicator() {
+function StkWaveIndicator({ prominent = false }: { prominent?: boolean } = {}) {
   return (
-    <span aria-hidden="true" className="stk-loading-wave">
+    <span
+      aria-hidden="true"
+      className="stk-loading-wave"
+      style={prominent ? { height: 42, gap: 7 } : undefined}
+    >
       {[0, 1, 2, 3, 4].map((bar) => (
-        <span key={bar} style={{ animationDelay: `${bar * 90}ms` }} />
+        <span
+          key={bar}
+          style={{
+            animationDelay: `${bar * 90}ms`,
+            ...(prominent ? { width: 7, height: 26 } : {}),
+          }}
+        />
       ))}
+    </span>
+  );
+}
+
+function PaymentResultIcon({
+  status,
+}: {
+  status: "COMPLETED" | "FAILED" | "REVERSED";
+}) {
+  const isSuccessful = status === "COMPLETED";
+  const iconRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const icon = iconRef.current;
+    if (!icon || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
+    const animation = icon.animate(
+      [
+        { transform: "scale(0.35)", opacity: 0 },
+        { transform: "scale(1.12)", opacity: 1, offset: 0.7 },
+        { transform: "scale(1)", opacity: 1 },
+      ],
+      {
+        duration: 480,
+        easing: "cubic-bezier(.18, .89, .32, 1.28)",
+        fill: "both",
+      },
+    );
+    return () => animation.cancel();
+  }, [status]);
+
+  return (
+    <span
+      aria-hidden="true"
+      ref={iconRef}
+      style={{
+        display: "inline-grid",
+        width: 68,
+        height: 68,
+        placeItems: "center",
+        borderRadius: "9999px",
+        backgroundColor: isSuccessful ? "var(--ok)" : "var(--err)",
+        color: "white",
+      }}
+    >
+      <svg
+        fill="none"
+        height="42"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="4"
+        viewBox="0 0 48 48"
+        width="42"
+      >
+        {isSuccessful ? (
+          <path d="m12 25 8 8 17-18" />
+        ) : (
+          <path d="m16 16 16 16m0-16L16 32" />
+        )}
+      </svg>
     </span>
   );
 }
@@ -149,7 +192,6 @@ export function InvoiceStkPushControl({
   customerName,
   customerPhone,
   outstandingAmount,
-  stkPaymentCanBeQueried = false,
   stkPaymentFailureMessage,
   stkPaymentId,
   stkPaymentStatus,
@@ -157,11 +199,9 @@ export function InvoiceStkPushControl({
   dense = false,
 }: InvoiceStkPushControlProps) {
   const router = useRouter();
-  const notifications = useNotifications();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const titleId = useId();
-  const descriptionId = useId();
   const amountId = useId();
   const phoneId = useId();
 
@@ -170,19 +210,13 @@ export function InvoiceStkPushControl({
   );
   const [phoneNumber, setPhoneNumber] = useState(customerPhone ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [checkingStatus, setCheckingStatus] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [attemptProgress, setAttemptProgress] =
     useState<StkAttemptProgress | null>(null);
-  const statusCheckPaymentId =
-    attemptProgress?.status === "PENDING" && attemptProgress.paymentId
-      ? attemptProgress.paymentId
-      : stkPaymentCanBeQueried
-        ? stkPaymentId ?? null
-        : null;
 
   function openDialog(): void {
     setFieldError(null);
+    setAmount(getInitialAmount(outstandingAmount));
     setAttemptProgress(null);
     idempotencyKeyRef.current = null;
     dialogRef.current?.showModal();
@@ -290,82 +324,6 @@ export function InvoiceStkPushControl({
     }
   }
 
-  async function handleCheckStatus(): Promise<void> {
-    if (!statusCheckPaymentId || checkingStatus) return;
-
-    setCheckingStatus(true);
-    try {
-      const response = await fetch(
-        `/api/invoices/${invoiceId}/stk-push/${statusCheckPaymentId}/check`,
-        {
-          method: "POST",
-          cache: "no-store",
-          credentials: "same-origin",
-          referrerPolicy: "no-referrer",
-          headers: { "X-CSRF-Protection": "1" },
-        },
-      );
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
-        const apiError = getApiError(payload);
-        notifications.error(
-          apiError?.message ??
-            "The payment status could not be checked. Do not retry while its status is uncertain.",
-          true,
-        );
-        return;
-      }
-
-      const result = getStkPushStatusResult(payload);
-      if (!result) {
-        notifications.error(
-          "The status response could not be verified. Do not retry while its status is uncertain.",
-          true,
-        );
-        return;
-      }
-
-      if (result.providerStatus === "FAILED") {
-        idempotencyKeyRef.current = null;
-        setAttemptProgress({
-          paymentId: statusCheckPaymentId,
-          status: "FAILED",
-          amount,
-          phoneNumber,
-          failureMessage:
-            result.failureMessage ??
-            "The M-Pesa prompt failed. You can retry it now.",
-        });
-        notifications.error(
-          result.failureMessage ??
-            "The M-Pesa prompt failed. You can retry it now.",
-          true,
-        );
-      } else if (result.providerStatus === "COMPLETED") {
-        notifications.success(
-          "Daraja reports the prompt completed. Waiting for the callback receipt before marking the invoice paid.",
-        );
-      } else if (result.status === "PENDING") {
-        notifications.error(
-          "Daraja has not confirmed a final result. The payment remains pending; do not retry.",
-          true,
-        );
-      } else {
-        notifications.success(
-          `This M-Pesa attempt is already ${result.status}.`,
-        );
-      }
-      router.refresh();
-    } catch {
-      notifications.error(
-        "Network error while checking M-Pesa status. The attempt remains unchanged; do not retry while its status is uncertain.",
-        true,
-      );
-    } finally {
-      setCheckingStatus(false);
-    }
-  }
-
   function retryFailedAttempt(): void {
     idempotencyKeyRef.current = null;
     setFieldError(null);
@@ -400,61 +358,19 @@ export function InvoiceStkPushControl({
     <>
       {displayAttemptProgress?.status === "PENDING" ||
       (!attemptProgress && stkPaymentStatus === "PENDING") ? (
-        <div
-          className={`flex items-center gap-2 ${
-            dense
-              ? "min-h-9 justify-center"
-              : compact
-                ? "min-h-11 justify-between"
-                : "min-h-10 justify-center"
-          }`}
-          title="Waiting for an M-Pesa result"
-        >
-          {!dense && (
+        !dense && (
+          <div
+            className={`flex items-center justify-center ${
+              compact ? "min-h-11" : "min-h-10"
+            }`}
+            title="Waiting for an M-Pesa result"
+          >
             <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-900">
               <StkWaveIndicator />
               Waiting for M-Pesa response
             </span>
-          )}
-          <button
-            aria-label={`Check M-Pesa status for invoice ${invoiceNumber}`}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800 disabled:cursor-not-allowed disabled:opacity-60 ${
-              dense
-                ? "size-9 rounded-full"
-                : "min-h-10 rounded-lg px-2.5"
-            }`}
-            disabled={!statusCheckPaymentId || checkingStatus}
-            onClick={() => void handleCheckStatus()}
-            title={
-              !statusCheckPaymentId
-                ? "This attempt has no Daraja reference and cannot be queried yet."
-                : "Query Daraja and refresh this payment status"
-            }
-            type="button"
-          >
-            <svg
-              aria-hidden="true"
-              className={`size-4 ${checkingStatus ? "animate-spin" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path d="M20 7v5h-5M4 17v-5h5" />
-              <path d="M5.5 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.5-3" />
-            </svg>
-            {!dense && (
-              <span>{checkingStatus ? "Checking…" : "Check status"}</span>
-            )}
-          </button>
-          {!dense && !statusCheckPaymentId && (
-            <span className="text-xs text-amber-900">
-              No Daraja reference; do not retry yet.
-            </span>
-          )}
-        </div>
+          </div>
+        )
       ) : stkPaymentStatus === "FAILED" ? (
         <div
           className={`flex items-center gap-2 ${
@@ -517,7 +433,6 @@ export function InvoiceStkPushControl({
       )}
 
       <dialog
-        aria-describedby={descriptionId}
         aria-labelledby={titleId}
         className="ololua-confirm-dialog ololua-dialog-wide"
         onCancel={(event) => {
@@ -579,20 +494,11 @@ export function InvoiceStkPushControl({
             </p>
           </div>
 
-          <p
-            className="mt-3 text-sm leading-6 text-[var(--muted)]"
-            id={descriptionId}
-          >
-            This sends a payment prompt to the phone below. A prompt is not a
-            completed payment; the invoice stays unpaid until M-Pesa confirms
-            it. Use a whole KES amount from 1 to 150,000.
-          </p>
-
           {(submitting || displayAttemptProgress) && (
             <div
               aria-atomic="true"
               aria-live="polite"
-              className={`mt-4 flex items-start gap-3 rounded-2xl p-4 ${
+              className={`mt-4 rounded-2xl p-5 ${
                 displayAttemptProgress?.status === "FAILED"
                   ? "bg-[var(--err-bg)] text-[var(--err)]"
                   : displayAttemptProgress?.status === "COMPLETED"
@@ -606,43 +512,37 @@ export function InvoiceStkPushControl({
               }
             >
               {submitting || displayAttemptProgress?.status === "PENDING" ? (
-                <StkWaveIndicator />
+                <div className="flex flex-col items-center text-center">
+                  <StkWaveIndicator prominent />
+                  <p className="mt-3 font-bold">
+                    {submitting
+                      ? "Sending M-Pesa prompt…"
+                      : "Prompt sent to customer's phone"}
+                  </p>
+                  <p className="mt-1 text-sm leading-5">
+                    {submitting ? "Please wait." : "Waiting for payment confirmation."}
+                  </p>
+                </div>
               ) : (
-                <MaterialIcon
-                  name={
-                    displayAttemptProgress?.status === "COMPLETED"
-                      ? "check_circle"
-                      : displayAttemptProgress?.status === "FAILED"
-                        ? "warning"
-                        : "info"
-                  }
-                  size={20}
-                />
-              )}
-              <div>
-                <p className="font-bold">
-                  {submitting
-                    ? "Sending STK push"
-                    : displayAttemptProgress?.status === "PENDING"
-                      ? "STK push sent"
-                      : displayAttemptProgress?.status === "COMPLETED"
-                        ? "Payment confirmed"
-                        : displayAttemptProgress?.status === "FAILED"
-                          ? "STK push failed"
+                displayAttemptProgress && (
+                  <div className="flex flex-col items-center text-center">
+                    <PaymentResultIcon status={displayAttemptProgress.status} />
+                    <p className="mt-3 text-lg font-extrabold">
+                      {displayAttemptProgress.status === "COMPLETED"
+                        ? "Payment successful"
+                        : displayAttemptProgress.status === "FAILED"
+                          ? "Payment failed"
                           : "Payment reversed"}
-                </p>
-                <p className="mt-1 text-sm leading-5">
-                  {submitting
-                    ? "Sending the secure prompt to M-Pesa."
-                    : displayAttemptProgress?.status === "PENDING"
-                      ? `Waiting for the customer to enter their PIN on ${displayAttemptProgress.phoneNumber}. Do not send another prompt.`
-                      : displayAttemptProgress?.status === "COMPLETED"
-                        ? "M-Pesa's callback confirmed the payment. The invoice register is refreshing."
-                        : displayAttemptProgress?.status === "FAILED"
-                          ? displayAttemptProgress.failureMessage
-                          : "This payment was reversed. Review the invoice balance before requesting another payment."}
-                </p>
-              </div>
+                    </p>
+                    {displayAttemptProgress.status === "FAILED" &&
+                      displayAttemptProgress.failureMessage && (
+                        <p className="mt-1 text-sm leading-5">
+                          {displayAttemptProgress.failureMessage}
+                        </p>
+                      )}
+                  </div>
+                )
+              )}
             </div>
           )}
 
