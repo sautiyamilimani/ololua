@@ -194,7 +194,7 @@ export default async function CustomerDetailsPage({
                 ${meterReadings.createdAt} DESC,
                 ${meterReadings.id} DESC
               LIMIT 1
-            )`,
+            )`.mapWith(meterReadings.readingAt),
             removedAt: meterAssignments.removedAt,
           })
           .from(meterAssignments)

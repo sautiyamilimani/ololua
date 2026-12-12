@@ -6116,6 +6116,32 @@ Recommended next task: review the existing Next.js build configuration/runtime
 conflict and agree on a safe resolution without overwriting the user's
 uncommitted `next.config.ts` change.
 
+## Hosted customer-details invalid-date investigation
+
+- The reported Vercel `RangeError: Invalid time value` occurs while rendering
+  the customer details page. Its date formatter receives customer/account
+  creation and update timestamps, meter-assignment timestamps, and the latest
+  reading timestamp.
+- A local `pg` timestamp-parser check confirmed that a normal `timestamptz`
+  decodes to a JavaScript `Date`, while PostgreSQL `infinity` remains a string
+  and a timestamp beyond JavaScript's supported range becomes `Invalid Date`.
+  Either can trigger this error in `Intl.DateTimeFormat`.
+- The browser stack identified the failing formatter input as
+  `latestReadingAt`. The user's read-only query returned a finite timestamp
+  within JavaScript's supported range, so that reading's stored timestamp is
+  valid.
+- The raw SQL projection had only a TypeScript `Date` annotation and no
+  runtime decoder. It now reuses the meter-reading timestamp column's Drizzle
+  decoder before the date formatter receives the value.
+- Files changed: `src/app/dashboard/accounts/customers/[customerId]/page.tsx`
+  and `PROJECT_PROGRESS.md`. No database changes were made.
+- Verification: targeted ESLint passed; `npx tsc --noEmit` passed; a focused
+  `tsx` check confirmed the Drizzle timestamp decoder converts the reported
+  database timestamp string into a valid `Date`; `git diff --check` passed.
+- **Next task:** verify the customer details route locally and deploy the
+  decoder fix, then confirm the same hosted customer page renders successfully.
+  Do not copy the customer UUID into this progress file.
+
 ## Production invoice render failure diagnosis
 
 - On 2026-12-11, the user shared Vercel runtime logs for the production
@@ -6212,6 +6238,15 @@ uncommitted `next.config.ts` change.
 - The user-confirmed zero-table state was checked before migrations. No
   production database was accessed or changed by the assistant. The development
   seed script still forces SSL off and must be corrected before Neon seeding.
+- On 2026-12-12, Vercel logs showed repeated invoice-export internal errors
+  and rejected payment callbacks because `DARAJA_CALLBACK_ALLOWED_IPS` was
+  missing or invalid. The user reports that a customer's account was debited;
+  no provider result or database settlement status has been independently
+  verified. Do not retry the customer's payment. Pause new STK prompts, verify
+  the existing attempt through Daraja using its original receipt/request IDs,
+  and configure only Safaricom's verified callback source IPs (comma-separated
+  individual IPs; no wildcard/CIDR). Invoice export is a separate unresolved
+  failure; current logs do not expose its underlying cause.
 - No production database was accessed or changed, and no migration was run.
 - **Next task:** continue read-only comparison of the production schema with
   migrations `0037`-`0039`, then reconcile the empty journal against the full
