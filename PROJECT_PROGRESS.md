@@ -6369,6 +6369,41 @@ before any live payment test.
 complete. Full-project type-check/build remain blocked by the unrelated issues
 listed above.
 
+## Responsive root typography normalization
+
+**Current approved stage:** Stage 4 - Frontend. The responsive typography pass
+removes root font-size growth that made rem-based text and controls larger as
+the viewport widened.
+
+- Changed `src/app/globals.css` so `html` stays at `100%` (16px in the browser)
+  instead of increasing to 106.25%, 118%, or 131% at 1200px, 1500px, and
+  1900px. Tailwind `rem` sizes now retain the same intended scale on wide
+  screens instead of being scaled a second time.
+- This change applies consistently to dashboard pages and authentication pages;
+  it does not change individual component spacing or business behavior.
+- Verification:
+  - `npx tsc --noEmit`: passed.
+  - `npm run lint`: passed with zero errors and one pre-existing unused-import
+    warning in `src/lib/payments/receipt-verification.ts`.
+  - `npm run build`: passed.
+  - Local sign-in route: `http://localhost:3000/sign-in` returned HTTP 200.
+  - The browser-based visual check confirmed the root font remains 16px after
+    the change and the local page is reachable.
+  - Exact 360px, 390px, 768px, and 1440px screenshot checks could not be
+    completed because the shared browser pane does not expose a functioning
+    viewport resize control to the Playwright emulation calls; the integrated
+    pane stayed at its current size. The attempted screenshot evidence is
+    stored outside the repository in the session files directory, not as source
+    or a production claim.
+- Screenshot status: complete as a code and root-font check, but mandatory
+  exact-width visual verification remains blocked until viewport resizing is
+  available.
+
+**Next step:** With the shared browser viewport-control available, retake the
+sign-in screenshots at 360px, 390px, 768px, and 1440px, then inspect for
+clipping, overflow, and text spacing. If those pass, apply the same screenshot
+method to the dashboard modules with the smallest text density.
+
 ## Customer activation and meter-assignment UX
 
 - Current approved stage remains Stage 4 - Frontend. The customer-create
