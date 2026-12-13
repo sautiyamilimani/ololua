@@ -1,9 +1,9 @@
+import { DashboardLoadingProgress } from "@/components/dashboard/dashboard-loading-progress";
+
 export default function DashboardLoading() {
   return (
     <div aria-label="Loading page" className="space-y-6" role="status">
-      <span aria-hidden="true" className="m3-loading-track">
-        <span className="m3-loading-indicator" />
-      </span>
+      <DashboardLoadingProgress />
       <span className="sr-only">Loading page</span>
       <div aria-hidden="true" className="animate-pulse space-y-6">
         <div className="flex items-center justify-between gap-4">

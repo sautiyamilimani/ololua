@@ -6556,3 +6556,108 @@ desktop widths.
 
 Recommended next task: verify the default against a partially paid development
 invoice whose balance differs from its original invoice amount.
+
+## Dashboard loading feedback
+
+- The approved Stage 4 scope remains unchanged. The shared dashboard
+  `loading.tsx` fallback now shows a responsive skeleton for headings, summary
+  cards, controls, and rows across dashboard routes.
+- Added a prominent 6px top indicator that moves right-to-left. It uses the Web
+  Animations API so it does not depend on the stale CSS chunk served by the
+  already-running development server. Reduced-motion mode shows a static,
+  full-width indicator instead.
+- Existing dashboard forms and async controls retain their own pending
+  feedback. The sign-out pending state was browser-tested with the session
+  request intercepted: the button showed “Signing out...”, was disabled, and
+  exposed `aria-busy="true"`. No real sign-out request was sent.
+- Removed the temporary `/dashboard/loading-preview` route after visual
+  verification.
+- Screenshot checks used `http://localhost:3000/dashboard/loading-preview` at
+  360x900, 390x900, 768x1000, and 1440x1100. The skeleton and visible progress
+  indicator were checked at each width; the document width matched the
+  viewport after responsive transitions settled. Also checked the reduced-
+  motion indicator and the sign-out pending state at 1440x1100. Screenshots
+  are attached to the task result.
+- Browser animation inspection confirmed the indicator moves from a greater
+  horizontal position to a lesser one; reduced-motion mode created no
+  animation and displayed the full-width static bar.
+- Verification results:
+  - Targeted ESLint on the changed TypeScript files: passed.
+  - `npx tsc --noEmit`: passed.
+  - `npm run lint`: passed with one existing unrelated warning in
+    `src/lib/payments/receipt-verification.ts` for an unused `auditLogs` import.
+  - `npm run build`: passed.
+  - `git diff --check`: passed.
+- No database operation, payment prompt, or production request was performed.
+
+**Status:** Shared dashboard loading UI, right-to-left progress feedback, and
+the relevant reduced-motion and pending-action states were implemented and
+visually verified.
+
+Recommended next task: observe the shared loading fallback during a deliberately
+delayed navigation to a real dashboard route and assess whether any route needs
+a custom skeleton.
+
+## Invoice summary donut legend
+
+- Added a visible color key to the mobile invoice-summary donut card for Paid,
+  Current due, and Overdue. The keys reuse the chart segment colors and remain
+  visible even when a category has no invoices.
+- Rounded SVG percentage-label coordinates to three decimal places after the
+  local preview exposed a React hydration mismatch from insignificant
+  server/client floating-point serialization differences.
+- The authenticated invoice route redirected to sign-in because the local
+  browser session had expired. For visual testing only, used a temporary
+  local-only preview with synthetic summary values; removed that route after
+  verification. No invoice or database data was changed.
+- Checked `http://localhost:3000/invoice-summary-preview` at 360x900, 390x900,
+  768x1024, and 1440x1100. The legend was visible and fit within the chart card
+  at both mobile widths; at tablet and desktop widths the existing compact
+  invoice-register summary remained visible and the donut card stayed hidden.
+  Document width matched the viewport at every size. Screenshots are attached
+  to the task result.
+- After rounding the chart coordinates, the 360px page reload had no hydration
+  warning. No interactive behavior was added or changed.
+- Verification results:
+  - Targeted ESLint on `invoice-register-charts.tsx` and the temporary preview:
+    passed.
+  - `npx tsc --noEmit`: passed.
+  - `git diff --check`: passed.
+  - Production build not run; the existing Next.js dev server shares `.next`.
+
+**Status:** The mobile donut card now has a visible, accessible status legend
+that matches its segment colors.
+
+Recommended next task: restore the local staff browser session and verify the
+legend in the live invoice register with production-derived development data.
+
+## Invoice payment action row
+
+- On the mobile invoice card, placed Record payment and Request payment
+  side-by-side in an equal-width two-column row.
+- Added the existing receipt icon to Record payment and the existing payment
+  icon to Request payment. Kept each action's full accessible name, and reduced
+  compact button padding/text size so both labels fit on one line at 360px.
+- The desktop table already placed the dense Ref and STK icon buttons on one
+  row; that layout and behavior remain unchanged.
+- The local invoice route redirected to sign-in because the staff browser
+  session had expired. Used a temporary local-only preview with synthetic
+  values for visual testing, then removed it. Opened both payment dialogs to
+  verify the triggers; did not submit a payment or send an M-Pesa prompt.
+- Checked `http://localhost:3000/invoice-actions-preview` at 360x900,
+  390x900, 768x1024, and 1440x1100. At mobile widths both full labels and
+  icons fit in one row with no horizontal overflow. At 768px and 1440px the
+  existing dense icon controls remained together on one row. Screenshots are
+  attached to the task result.
+- Verification results:
+  - Targeted ESLint on the invoice page and both payment controls: passed.
+  - `npx tsc --noEmit`: passed.
+  - Final `git diff --check`: passed.
+  - Production build not run while the existing Next.js dev server is active
+    and sharing `.next`.
+
+**Status:** Invoice record/request payment actions are aligned side-by-side
+with icons on mobile; desktop action layout is unchanged.
+
+Recommended next task: restore the local staff browser session and verify the
+invoice payment action row in the authenticated invoice register.

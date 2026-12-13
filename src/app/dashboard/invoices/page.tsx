@@ -272,7 +272,7 @@ function InvoiceCard({
 
       <div className="mt-3 pt-1">
         {canRecordPayments && isInvoicePayable(invoice.status) && (
-          <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
             <InvoicePaymentControl
               compact
               customerName={invoice.customerName}

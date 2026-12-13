@@ -351,7 +351,7 @@ export function InvoiceStkPushControl({
   const triggerClassName = dense
     ? "native-press inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-[#00658c] px-2.5 text-xs font-bold text-white hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
     : compact
-      ? "native-press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-teal-800 px-4 py-2.5 text-sm font-bold text-teal-900 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+      ? "native-press inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-800 px-2 py-2 text-xs font-bold text-teal-900 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
       : "native-press inline-flex min-h-10 items-center justify-center rounded-lg border border-teal-800 px-3 py-2 text-xs font-bold text-teal-900 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800";
 
   return (
@@ -421,10 +421,10 @@ export function InvoiceStkPushControl({
           onClick={openDialog}
           type="button"
         >
-          {dense ? (
+          {dense || compact ? (
             <>
               <MaterialIcon name="payments" size={16} />
-              STK
+              {dense ? "STK" : "Request payment"}
             </>
           ) : (
             "Request M-Pesa"

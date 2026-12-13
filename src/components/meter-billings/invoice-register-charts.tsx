@@ -140,8 +140,8 @@ export function InvoiceRegisterCharts({
                 const length = circumference * share;
                 const midpoint = -90 + (offset + length / 2) / circumference * 360;
                 const radians = (midpoint * Math.PI) / 180;
-                const labelX = 100 + 63 * Math.cos(radians);
-                const labelY = 100 + 63 * Math.sin(radians) + 3;
+                const labelX = Number((100 + 63 * Math.cos(radians)).toFixed(3));
+                const labelY = Number((100 + 63 * Math.sin(radians) + 3).toFixed(3));
                 const currentOffset = offset;
                 offset += length;
 
@@ -185,6 +185,24 @@ export function InvoiceRegisterCharts({
             </strong>
           </div>
         </div>
+        <ul
+          aria-label="Invoice status legend"
+          className="flex flex-wrap justify-center gap-x-4 gap-y-2 py-1"
+        >
+          {donutSegments.map((segment) => (
+            <li
+              className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]"
+              key={segment.key}
+            >
+              <span
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: segment.color }}
+              />
+              {segment.title}
+            </li>
+          ))}
+        </ul>
         <dl className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-container)] p-3">
           {donutSegments.map((segment) => (
             <div className="min-w-0 text-center" key={segment.key}>

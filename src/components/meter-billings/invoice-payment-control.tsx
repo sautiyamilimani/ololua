@@ -195,7 +195,7 @@ export function InvoicePaymentControl({
   const triggerClassName = dense
     ? "native-press inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-[#c5e7ff] px-2.5 text-xs font-bold text-[#001e2c] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
     : compact
-      ? "native-press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
+      ? "native-press inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-800 px-2 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800"
       : "native-press inline-flex min-h-10 items-center justify-center rounded-lg bg-teal-800 px-3 py-2 text-xs font-bold text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800";
 
   return (
@@ -209,10 +209,10 @@ export function InvoicePaymentControl({
         }}
         type="button"
       >
-        {dense ? (
+        {dense || compact ? (
           <>
             <MaterialIcon name="receipt_long" size={16} />
-            Ref
+            {dense ? "Ref" : "Record payment"}
           </>
         ) : (
           "Record payment"
